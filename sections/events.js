@@ -30,7 +30,7 @@ export default {
           const d = new Date(start); d.setDate(start.getDate() + k);
           const key = iso(d), c = h.el('div', 'cald' + (d.getMonth() !== ym.m ? ' other' : '') + (key === today ? ' today' : ''));
           c.append(h.el('b', null, d.getDate()));
-          items.filter(i => i.date === key).forEach(i => { const b = h.el('button', 'evt', i.title); b.onclick = () => h.open(i); c.append(b); });
+          items.filter(i => i.date === key).forEach(i => { const r = h.el('div', 'evrow'), b = h.el('button', 'evt', i.title); b.onclick = () => h.open(i); r.append(b, h.favBtn(i, true)); c.append(r); });
           g.append(c);
         }
         box.append(head, g);
