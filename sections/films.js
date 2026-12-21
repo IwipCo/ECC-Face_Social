@@ -22,6 +22,9 @@ export default {
     { key: 'note', label: 'Pourquoi vous le recommandez', type: 'textarea', role: 'note' }
   ],
   async search(q, h) {
+    // Lien TMDB collé directement : ajout sans passer par la liste de résultats
+    const m = q.match(/themoviedb\.org\/(movie|tv)\/(\d+)/);
+    if (m) return [{ _type: m[1], _id: m[2], _label: 'Depuis le lien TMDB', _auto: true }];
     const d = await call(h, '/search/multi', { query: q });
     return d.results.filter(x => x.media_type === 'movie' || x.media_type === 'tv').slice(0, 8).map(x => ({
       _id: x.id, _type: x.media_type,
