@@ -2,6 +2,7 @@
 // Politique Nominatim : 1 requête/s pour toute l'appli, pas d'autocomplétion (la recherche ne part qu'au clic ou à Entrée).
 const LC = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
 const LJ = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+let last = null; // position de la carte conservée entre deux rafraîchissements
 export default {
   id: 'resto', label: 'Restaurants', file: 'resto.json',
   fields: [
@@ -46,10 +47,12 @@ export default {
       pts.forEach(i => {
         const c = L.circleMarker([i.lat, i.lon], { radius: 9, color: '#fff', weight: 2, fillColor: '#d81b60', fillOpacity: .95 }).addTo(map);
         const p = h.el('div'), b = h.el('button', 'linkbtn', i.title);
-        b.onclick = () => h.open(i); p.append(b, h.el('div', null, i.sub || ''));
+        b.onclick = () => h.open(i); p.append(b, h.el('div', null, i.sub || ''), h.favBtn(i));
         c.bindPopup(p); g.push([i.lat, i.lon]);
       });
-      g.length ? map.fitBounds(g, { padding: [30, 30], maxZoom: 15 }) : map.setView([46.6, 2.4], 5);
+      if (last) map.setView(last.c, last.z);
+      else g.length ? map.fitBounds(g, { padding: [30, 30], maxZoom: 15 }) : map.setView([46.6, 2.4], 5);
+      map.on('moveend', () => { last = { c: map.getCenter(), z: map.getZoom() }; });
     }
   }
 };
