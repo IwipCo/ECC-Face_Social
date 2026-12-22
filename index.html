@@ -132,6 +132,13 @@ a.avatar[aria-current=page]{border-color:var(--ink)}
 .tilew .shr{right:auto;left:.4rem}
 #cardBar{flex-wrap:wrap;border-radius:18px}
 @media (max-width:560px){#menu a:not([aria-current]) .lbl,#menu a:not([aria-current]) small{display:none}#menu a{padding:.7rem .6rem}}
+.chips{margin:.4rem 0}
+.chip{display:inline-block;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:.15rem .7rem;font-size:.85rem;margin:.15rem .25rem .15rem 0}
+button.chip{cursor:pointer}
+.chip[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.chip button{background:none;border:0;padding:0 0 0 .35rem;color:inherit;font-size:1rem;line-height:1}
+.tagbox{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.3rem}
+.tagbox input{width:auto;flex:1;min-width:8rem;border:0;background:none;padding:.2rem}
 .evt{display:block;width:100%;text-align:left;background:var(--accent);color:var(--on-accent);border:0;border-radius:4px;padding:.1rem .3rem;margin-top:2px;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
@@ -149,7 +156,8 @@ a.avatar[aria-current=page]{border-color:var(--ink)}
  </section>
  <section id="people" hidden>
   <h2 class="pname">Annuaire</h2>
-  <div class="bar"><input id="qp" type="search" placeholder="Nom, ville, film, resto, lieu…" aria-label="Rechercher un profil"><select id="pSec" aria-label="Rubrique"><option value="">Toutes les rubriques</option></select></div>
+  <div class="bar"><input id="qp" type="search" placeholder="Nom, ville, activité, film, resto…" aria-label="Rechercher un profil"><select id="pSec" aria-label="Rubrique"><option value="">Toutes les rubriques</option></select></div>
+  <div id="tagCloud" class="chips"></div>
   <ul id="peopleList"></ul>
  </section>
  <section id="profile" hidden></section>
@@ -158,11 +166,10 @@ a.avatar[aria-current=page]{border-color:var(--ink)}
 <dialog id="dlgSettings">
  <form method="dialog" id="fSettings">
   <h2>Réglages</h2>
-  <fieldset><legend>Mon profil</legend>
+  <fieldset><legend>Mon compte</legend>
    <label for="sEmail">E-mail</label><input id="sEmail" type="email" required autocomplete="email">
    <label for="sName">Nom affiché</label><input id="sName" required maxlength="40">
-   <label for="sCity">Ville</label><input id="sCity" maxlength="60">
-   <label for="sBio">Présentation</label><textarea id="sBio" rows="2" maxlength="200" placeholder="Vos goûts, ce que vous aimez partager"></textarea>
+   <p class="help">Ville, description, activités et photo se modifient depuis votre profil (le rond en haut à droite).</p>
   </fieldset>
   <fieldset><legend>Connexion aux données</legend>
    <div class="row"><div><label for="sOwner">Propriétaire</label><input id="sOwner" required></div>
@@ -188,6 +195,21 @@ a.avatar[aria-current=page]{border-color:var(--ink)}
  </form>
 </dialog>
 
+<dialog id="dlgProfile">
+ <form method="dialog" id="fProfile">
+  <h2>Mon profil</h2>
+  <label for="pName">Nom affiché</label><input id="pName" required maxlength="40">
+  <label for="pCity">Ville</label><input id="pCity" maxlength="60">
+  <label for="pBio">Description</label><textarea id="pBio" rows="3" maxlength="300" placeholder="Vos goûts, ce que vous aimez partager"></textarea>
+  <label for="pTagIn">Activités</label>
+  <div class="tagbox"><span id="pTags"></span><input id="pTagIn" list="tagList" maxlength="30" placeholder="Ajouter : tennis, jardinage…"></div>
+  <datalist id="tagList"></datalist>
+  <p class="help">Entrée ou virgule pour ajouter. Les activités permettent de vous trouver dans l’Annuaire.</p>
+  <p class="help">E-mail : <span id="pMail"></span> (modifiable dans Réglages)</p>
+  <div class="actions"><button type="button" class="ghost" id="cancelP">Annuler</button><button class="primary" value="ok">Enregistrer</button></div>
+ </form>
+</dialog>
+
 <dialog id="dlgCard" aria-label="Fiche"><div id="cardStage"></div><div id="cardBar"></div></dialog>
 
 <script type="module">
@@ -199,7 +221,7 @@ const $=s=>document.querySelector(s);
 const ls=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let cfg={owner:'',repo:'',dir:'data',branch:'main',token:'',tmdb:'',...(ls('cfg')||{})};
-let me={email:'',name:'',bio:'',city:'',avatar:'',...(ls('me')||{})};
+let me={email:'',name:'',bio:'',city:'',avatar:'',activities:[],...(ls('me')||{})};
 let SEC=[],section='',store={},busy=false,view={name:'home'},picked={};
 const cur=()=>SEC.find(s=>s.id===section);
 
@@ -329,7 +351,14 @@ const allItems=()=>SEC.flatMap(s=>itemsOf(s).map(i=>({s,i})));
 const titleOf=(s,i)=>i[s.fields.find(f=>f.role==='title').key];
 const textOf=x=>(x.s.label+' '+x.s.fields.map(f=>x.i[f.key]).join(' ')).toLowerCase();
 const pl=(n,w)=>n+' '+w+(n>1?'s':'');
-const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||''});
+const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||'',activities:me.activities||[]});
+const profOf=e=>e===me.email?{...(users()[e]||{}),...prof()}:(users()[e]||{});
+const tagStats=()=>{
+ const m=new Map();
+ new Set([...Object.keys(users()),me.email].filter(Boolean)).forEach(e=>(profOf(e).activities||[]).forEach(t=>{const k=norm(t),o=m.get(k)||{label:t,n:0};o.n++;m.set(k,o)}));
+ return[...m.values()].sort((a,b)=>b.n-a.n||a.label.localeCompare(b.label));
+};
+function chip(t,fn){const b=el(fn?'button':'span','chip',t);if(fn){b.type='button';b.onclick=fn}return b}
 const AV=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
 function fillAvatar(n,e){
  const src=e===me.email?me.avatar:users()[e]?.avatar;
@@ -462,18 +491,21 @@ function renderHome(){
 const closedSecs=new Set();
 function renderProfile(){
  const p=$('#profile');p.innerHTML='';
- const e=view.email,u=users()[e]||{},byDate=(a,b)=>b.i.at.localeCompare(a.i.at);
+ const e=view.email,u=profOf(e),byDate=(a,b)=>b.i.at.localeCompare(a.i.at);
  const mine=allItems().filter(x=>isSharer(x.i,e)).sort((a,b)=>shareAt(b.i,e).localeCompare(shareAt(a.i,e)));
  const faved=allItems().filter(x=>(x.i.likes||[]).includes(e)).sort(byDate);
  const got=mine.reduce((n,x)=>n+(x.i.likes||[]).length,0);
  const head=el('div','phead'),info=el('div');head.append(avatarEl(e,'lg'),info);
  info.append(el('h2','pname',u.name||e));
- if(u.city)info.append(el('p','sub',u.city));
+ const mail=el('a',null,e);mail.href='mailto:'+encodeURI(e);
+ const meta=el('p','sub');if(u.city)meta.append(u.city+' · ');meta.append(mail);info.append(meta);
  if(u.bio)info.append(el('p','note',u.bio));
+ if((u.activities||[]).length){const c=el('div','chips');u.activities.forEach(t=>c.append(chip(t,()=>{$('#qp').value=t;location.hash='#/profils'})));info.append(c)}
+ else if(e===me.email)info.append(el('p','help','Ajoutez vos activités pour être trouvé dans l’Annuaire.'));
  p.append(head,el('p','sub',pl(mine.length,'partage')+' · '+pl(faved.length,'favori')+' · '+got+' ♥ reçu'+(got>1?'s':'')));
  if(e===me.email){
   const r=el('div','pact'),inp=el('input'),ch=el('button','ghost',me.avatar?'Changer la photo':'Ajouter une photo'),md=el('button','ghost','Modifier mon profil');
-  inp.type='file';inp.accept='image/*';inp.hidden=true;ch.onclick=()=>inp.click();md.onclick=openSettings;
+  inp.type='file';inp.accept='image/*';inp.hidden=true;ch.onclick=()=>inp.click();md.onclick=openProfile;
   const save=(m,msg)=>{lsSet('me',me);render();run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},msg))};
   inp.onchange=async()=>{const f=inp.files[0];if(!f)return;try{me.avatar=await toAvatar(f);save(me,'Photo de '+me.name)}catch(x){status(x.message,true)}};
   r.append(ch,inp);
@@ -493,15 +525,22 @@ function renderProfile(){
  });
 }
 function renderPeople(){
- const q=$('#qp').value.trim().toLowerCase().split(/\s+/).filter(Boolean),sf=$('#pSec').value,map={};
- const get=e=>map[e]||(map[e]={email:e,name:nameOf(e),u:users()[e]||{},shares:[]});
+ const q=norm($('#qp').value).split(' ').filter(Boolean),sf=$('#pSec').value,map={};
+ const get=e=>map[e]||(map[e]={email:e,name:nameOf(e),u:profOf(e),shares:[]});
  Object.keys(users()).forEach(get);
  allItems().forEach(x=>sharersOf(x.i).forEach(sh=>get(sh.by).shares.push(x)));
+ const cloud=$('#tagCloud');cloud.innerHTML='';
+ tagStats().forEach(t=>{
+  const on=norm($('#qp').value)===norm(t.label);
+  const b=chip(t.label+' ('+t.n+')',()=>{$('#qp').value=on?'':t.label;render()});b.setAttribute('aria-pressed',on);cloud.append(b);
+ });
  const list=Object.values(map).filter(P=>{
   const sh=sf?P.shares.filter(x=>x.s.id===sf):P.shares;
   if(sf&&!sh.length)return false;
-  const hay=[P.name,P.email,P.u.city,P.u.bio,...sh.map(textOf)].join(' ').toLowerCase();
-  P.hit=q.length?sh.find(x=>q.some(w=>textOf(x).includes(w))):null;
+  const acts=P.u.activities||[];
+  const hay=norm([P.name,P.email,P.u.city,P.u.bio,...acts,...sh.map(textOf)].join(' '));
+  P.hit=q.length?sh.find(x=>q.some(w=>norm(textOf(x)).includes(w))):null;
+  P.hitAct=q.length?acts.find(a=>q.some(w=>norm(a).includes(w))):null;
   return q.every(w=>hay.includes(w));
  }).sort((a,b)=>b.shares.length-a.shares.length||a.name.localeCompare(b.name));
  const ul=$('#peopleList');ul.innerHTML='';
@@ -512,6 +551,8 @@ function renderPeople(){
   const acts=Object.entries(by).map(([k,n])=>k+' ('+n+')').join(', ');
   li.append(el('p','sub',[P.u.city,pl(P.shares.length,'partage')+(acts?' : '+acts:'')].filter(Boolean).join(' · ')));
   if(P.u.bio)li.append(el('p','note',P.u.bio));
+  if((P.u.activities||[]).length){const c=el('div','chips');P.u.activities.forEach(t=>c.append(chip(t,()=>{$('#qp').value=t;render()})));li.append(c)}
+  if(P.hitAct)li.append(el('p','hit','Activité : '+P.hitAct));
   if(P.hit)li.append(el('p','hit','Correspond : '+titleOf(P.hit.s,P.hit.i)+' ('+P.hit.s.label+')'));
   ul.append(li);
  });
@@ -530,13 +571,13 @@ addEventListener('hashchange',()=>{parseHash();render();scrollTo(0,0);refresh(tr
 
 /* ---------- Formulaires ---------- */
 function openSettings(){
- $('#sEmail').value=me.email;$('#sName').value=me.name;$('#sCity').value=me.city||'';$('#sBio').value=me.bio||'';$('#sOwner').value=cfg.owner;$('#sRepo').value=cfg.repo;
+ $('#sEmail').value=me.email;$('#sName').value=me.name;$('#sOwner').value=cfg.owner;$('#sRepo').value=cfg.repo;
  $('#sDir').value=cfg.dir;$('#sBranch').value=cfg.branch;$('#sToken').value=cfg.token;$('#sTmdb').value=cfg.tmdb||'';$('#dlgSettings').showModal();
 }
 $('#btnSettings').onclick=openSettings;
 $('#cancelS').onclick=()=>$('#dlgSettings').close();
 $('#fSettings').addEventListener('submit',()=>{
- me={...me,email:$('#sEmail').value.trim().toLowerCase(),name:$('#sName').value.trim(),city:$('#sCity').value.trim(),bio:$('#sBio').value.trim()};
+ me={...me,email:$('#sEmail').value.trim().toLowerCase(),name:$('#sName').value.trim()};
  cfg={owner:$('#sOwner').value.trim(),repo:$('#sRepo').value.trim(),dir:$('#sDir').value.trim().replace(/^\/|\/$/g,''),branch:$('#sBranch').value.trim(),token:$('#sToken').value.trim(),tmdb:$('#sTmdb').value.trim()};
  lsSet('me',me);lsSet('cfg',cfg);
  run((async()=>{await mutate(USERS,d=>{d.users[me.email]=prof()},'Profil de '+me.name);await refresh(true)})());
@@ -610,6 +651,33 @@ $('#fAdd').addEventListener('submit',e=>{
 });
 $('#q').oninput=render;$('#dlgCard').addEventListener('close',()=>{$('#cardStage').innerHTML=''});$('#dlgCard').onclick=e=>{if(!e.target.closest('.flip,#cardBar'))$('#dlgCard').close()};$('#qp').oninput=render;$('#pSec').onchange=render;
 
+/* ---------- Profil (infos + activités) ---------- */
+let ptags=[];
+function drawTags(){
+ const box=$('#pTags');box.innerHTML='';
+ ptags.forEach((t,k)=>{const c=chip(t),x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','Retirer '+t);x.onclick=()=>{ptags.splice(k,1);drawTags()};c.append(x);box.append(c)});
+}
+function addTag(raw){
+ const t=raw.trim().replace(/\s+/g,' ').slice(0,30);if(!t||ptags.length>=20)return;
+ const canon=tagStats().find(x=>norm(x.label)===norm(t))?.label||t;
+ if(!ptags.some(x=>norm(x)===norm(canon)))ptags.push(canon);
+ drawTags();
+}
+function openProfile(){
+ $('#pName').value=me.name;$('#pCity').value=me.city||'';$('#pBio').value=me.bio||'';$('#pMail').textContent=me.email;
+ ptags=[...(me.activities||[])];drawTags();$('#pTagIn').value='';
+ const dl=$('#tagList');dl.innerHTML='';tagStats().forEach(x=>{const o=el('option');o.value=x.label;dl.append(o)});
+ $('#dlgProfile').showModal();
+}
+$('#pTagIn').onkeydown=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();addTag(e.target.value);e.target.value=''}};
+$('#cancelP').onclick=()=>$('#dlgProfile').close();
+$('#fProfile').addEventListener('submit',()=>{
+ addTag($('#pTagIn').value);
+ me={...me,name:$('#pName').value.trim(),city:$('#pCity').value.trim(),bio:$('#pBio').value.trim(),activities:[...ptags]};
+ lsSet('me',me);render();
+ run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},'Profil de '+me.name));
+});
+
 /* ---------- Démarrage ---------- */
 const mods=await Promise.allSettled(IDS.map(id=>import('./sections/'+id+'.js')));
 SEC=mods.filter(m=>m.status==='fulfilled').map(m=>m.value.default);
@@ -621,7 +689,7 @@ else if(!configured()){status('Renseignez vos réglages pour commencer.');openSe
 if(configured()){
  await refresh(true);
  const u=users()[me.email];
- if(u){me={...me,name:u.name||me.name,bio:u.bio||'',city:u.city||'',avatar:u.avatar||''};lsSet('me',me);render()}
+ if(u){me={...me,name:u.name||me.name,bio:u.bio||'',city:u.city||'',avatar:u.avatar||'',activities:u.activities||[]};lsSet('me',me);render()}
  else run(mutate(USERS,d=>{d.users[me.email]=prof()},'Profil de '+me.name));
 }
 setInterval(()=>{if(!document.hidden)refresh(view.name!=='home')},30000);
