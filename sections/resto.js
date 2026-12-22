@@ -46,7 +46,7 @@ export default {
   card(i, h) {
     const c = h.el('div', 'cface'), cap = h.el('div', 'cap');
     if (i.lat && i.lon) c.append(preview(i, h)); else c.classList.add('noimg');
-    cap.append(h.tagsEl(i), h.el('strong', null, i.title));
+    cap.append(h.tagsEl(i), h.el('strong', null, i.title), h.rateEl(i));
     c.append(cap); return c;
   },
   back(i, h) {
