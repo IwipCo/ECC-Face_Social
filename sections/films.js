@@ -15,7 +15,7 @@ export default {
   fields: [
     { key: 'title', label: 'Titre', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Réalisation', type: 'text', role: 'line' },
-    { key: 'kind', label: 'Type', type: 'select', options: ['Film', 'Série'], role: 'line' },
+    { key: 'kind', label: 'Type et genres', type: 'tags', role: 'tags', suggest: ['Film', 'Série', 'Documentaire', 'Animation'] },
     { key: 'date', label: 'Sortie', type: 'date', role: 'line' },
     { key: 'link', label: 'Lien TMDB', type: 'url', role: 'link' },
     { key: 'rating', label: 'Ma note', type: 'rating', role: 'rating' },
@@ -37,7 +37,7 @@ export default {
     const tv = r._type === 'tv', vids = (d.videos?.results || []).filter(v => v.site === 'YouTube');
     const v = vids.find(v => v.type === 'Trailer') || vids[0], n = d.number_of_seasons;
     return {
-      title: d.title || d.name, kind: tv ? 'Série' : 'Film',
+      title: d.title || d.name, kind: [tv ? 'Série' : 'Film', ...(d.genres || []).slice(0, 4).map(g => g.name)],
       sub: tv ? (d.created_by || []).map(p => p.name).join(', ') : (d.credits?.crew || []).filter(p => p.job === 'Director').map(p => p.name).join(', '),
       date: d.release_date || d.first_air_date || '', link: 'https://www.themoviedb.org/' + r._type + '/' + d.id,
       poster: d.poster_path ? IMG + 'w500' + d.poster_path : '',
@@ -62,7 +62,7 @@ export default {
     }
     return h.backFace({
       title: i.title,
-      meta: [i.kind, i.date && i.date.slice(0, 4), i.runtime, i.genres].filter(Boolean).join(' · '),
+      tags: h.tags(i), meta: [i.date && i.date.slice(0, 4), i.runtime].filter(Boolean).join(' · '),
       rows: [['Réalisation', i.sub], ['Avec', i.cast], ['Note spectateurs', i.vote]],
       text: i.overview, extra: player,
       links: [['Bande-annonce sur YouTube', i.trailer], ['Fiche TMDB', i.link]],
