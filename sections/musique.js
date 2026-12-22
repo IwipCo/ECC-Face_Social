@@ -5,10 +5,9 @@ export default {
   fields: [
     { key: 'title', label: 'Titre', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Artiste', type: 'text', role: 'line' },
-    { key: 'kind', label: 'Type', type: 'select', options: ['Titre', 'Album'], role: 'line' },
+    { key: 'kind', label: 'Type et style', type: 'tags', role: 'tags', suggest: ['Titre', 'Album', 'Playlist', 'Podcast'] },
     { key: 'album', label: 'Album', type: 'text', role: 'line' },
     { key: 'date', label: 'Date de sortie', type: 'date', role: 'line' },
-    { key: 'genre', label: 'Style', type: 'text', role: 'line' },
     { key: 'link', label: 'Lien Deezer', type: 'url', role: 'link' },
     { key: 'rating', label: 'Ma note', type: 'rating', role: 'rating' },
     { key: 'note', label: 'Pourquoi vous le recommandez', type: 'textarea', role: 'note' }
@@ -24,7 +23,7 @@ export default {
   async pick(r, h) {
     const al = await h.jsonp(D + '/album/' + r._alb), t = r._t;
     return {
-      title: t ? t.title : al.title, kind: t ? 'Titre' : 'Album', sub: al.artist?.name || '', album: al.title,
+      title: t ? t.title : al.title, kind: [t ? 'Titre' : 'Album', ...(al.genres?.data || []).slice(0, 3).map(g => g.name)], sub: al.artist?.name || '', album: al.title,
       date: al.release_date || '', genre: (al.genres?.data || []).map(g => g.name).join(', '),
       link: t ? t.link : al.link, cover: al.cover_big || al.cover_medium || '', dzType: r._type, dzId: r._id
     };
@@ -39,7 +38,7 @@ export default {
       player.style.cssText = 'width:100%;border:0;border-radius:8px;margin-top:.8rem';
     }
     return h.backFace({
-      title: i.title, meta: [i.kind, i.date && h.fmtDate(i.date)].filter(Boolean).join(' · '),
+      title: i.title, tags: h.tags(i), meta: i.date && h.fmtDate(i.date),
       rows: [['Artiste', i.sub], ['Album', i.album], ['Style', i.genre]],
       extra: player, links: [['Ouvrir sur Deezer', i.link]]
     });
