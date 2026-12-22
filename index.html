@@ -14,7 +14,7 @@
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:400 1rem/1.5 var(--font);min-height:100vh}
-main{max-width:46rem;margin:0 auto;padding:1.5rem 1rem 6rem}
+main{max-width:100rem;margin:0 auto;padding:1.5rem clamp(1rem,3vw,2.5rem) 6rem}
 header{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem}
 h1{font-size:clamp(2.4rem,9vw,4rem);line-height:1;font-weight:800;letter-spacing:-.03em;margin:.2em 0 .1em}
 .status{color:var(--muted);font-size:.85rem;margin:0 0 1.2rem}
@@ -98,7 +98,7 @@ li.click{cursor:pointer}
 #sres{max-height:14rem;overflow:auto}
 .pickbtn{display:flex;gap:.6rem;align-items:center;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.3rem;margin-top:.3rem}
 .pimg{width:36px;height:54px;object-fit:cover;border-radius:4px;flex:none}
-.map{height:min(65vh,32rem);border-radius:10px;border:1px solid var(--line);margin-top:1rem}
+.map{height:min(70vh,44rem);border-radius:10px;border:1px solid var(--line);margin-top:1rem}
 .linkbtn{background:none;border:0;padding:0;font-weight:600;text-decoration:underline;color:inherit}
 .calh{display:flex;justify-content:space-between;align-items:center;margin:1rem 0 .5rem}.calh .ghost{margin:0}
 .calg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
@@ -131,7 +131,8 @@ a.avatar[aria-current=page]{border-color:var(--ink)}
 .meta{flex-wrap:wrap;gap:.3rem 1rem}
 .tilew .shr{right:auto;left:.4rem}
 #cardBar{flex-wrap:wrap;border-radius:18px}
-@media (max-width:560px){#menu a:not([aria-current]) .lbl,#menu a:not([aria-current]) small{display:none}#menu a{padding:.7rem .6rem}}
+@media (max-width:820px){#menu small{display:none}}
+@media (max-width:700px){#menu a:not([aria-current]) .lbl{display:none}#menu a{padding:.7rem .6rem}}
 .chips{margin:.4rem 0}
 .chip{display:inline-block;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:.15rem .7rem;font-size:.85rem;margin:.15rem .25rem .15rem 0}
 button.chip{cursor:pointer}
@@ -139,6 +140,19 @@ button.chip{cursor:pointer}
 .chip button{background:none;border:0;padding:0 0 0 .35rem;color:inherit;font-size:1rem;line-height:1}
 .tagbox{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.3rem}
 .tagbox input{width:auto;flex:1;min-width:8rem;border:0;background:none;padding:.2rem}
+#list,#peopleList,.psec ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,26rem),1fr));column-gap:2.5rem}
+li.empty{grid-column:1/-1}
+@media (min-width:700px){.cald{min-height:6.5rem;font-size:.85rem}.evt{font-size:.8rem}}
+.mapprev{position:relative;overflow:hidden;width:100%;height:100%;background:#e8e4dc}
+.cface .mapprev{position:absolute;inset:0}
+.mapgrid{position:absolute;width:768px;height:768px}.mapgrid img{position:absolute;width:256px;height:256px}
+.pin{position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.5)}
+.mapattr{position:absolute;right:4px;bottom:4px;font-size:.65rem;background:rgba(255,255,255,.85);color:#333;padding:0 .3rem;border-radius:3px}
+.cface .mapattr{bottom:auto;top:4px}
+.evdet{margin-top:1rem;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:1rem}
+.rcoms{margin-top:.5rem}.rcom{margin:.3rem 0;padding-left:.7rem;border-left:3px solid var(--accent)}.rcom a{color:inherit;font-weight:600}
+.pinfo{margin:1rem 0;display:grid;gap:.4rem;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:.8rem 1rem}
+.irow{display:grid;grid-template-columns:7rem 1fr;gap:.6rem;align-items:baseline}.irow b{color:var(--muted);font-weight:600}.muted{color:var(--muted)}
 .evt{display:block;width:100%;text-align:left;background:var(--accent);color:var(--on-accent);border:0;border-radius:4px;padding:.1rem .3rem;margin-top:2px;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
@@ -192,6 +206,16 @@ button.chip{cursor:pointer}
   <h2 id="addTitle"></h2>
   <div id="addFields"></div>
   <div class="actions"><button type="button" class="ghost" id="cancelA">Annuler</button><button class="primary" value="ok">Partager</button></div>
+ </form>
+</dialog>
+
+<dialog id="dlgReshare">
+ <form method="dialog" id="fReshare">
+  <h2 id="rsTitle">Repartager</h2>
+  <p class="help" id="rsItem"></p>
+  <label for="rsNote">Pourquoi le conseillez-vous ? (facultatif, visible par tous)</label>
+  <textarea id="rsNote" rows="3" maxlength="400"></textarea>
+  <div class="actions"><button type="button" class="ghost" id="rsRemove" hidden>Retirer mon partage</button><button type="button" class="ghost" id="rsCancel">Annuler</button><button class="primary" value="ok">Enregistrer</button></div>
  </form>
 </dialog>
 
@@ -272,7 +296,8 @@ async function refresh(all){
 const thumb=(src,c)=>{const im=el('img',c||'thumb'),u=safeUrl(src);if(u)im.src=u;im.alt='';im.loading='lazy';im.referrerPolicy='no-referrer';return im};
 function defaultBody(s,i){
  const F=r=>s.fields.find(f=>f.role===r),b=el('div'),top=el('div','top');
- top.append(el('h3','t',i[F('title').key]));
+ const T=i[F('title').key],LK=F('link'),href=s.noCard&&LK&&safeUrl(i[LK.key]);
+ if(href){const h3=el('h3','t'),a=el('a',null,T);a.href=href;a.target='_blank';a.rel='noopener noreferrer';h3.append(a);top.append(h3)}else top.append(el('h3','t',T));
  const rf=F('rating');
  if(rf&&i[rf.key]>0){const n=+i[rf.key],st=el('span','stars','★'.repeat(n)+'☆'.repeat(5-n));st.setAttribute('aria-label',n+' sur 5');top.append(st)}
  b.append(top);
@@ -324,12 +349,13 @@ const jsonp=u=>new Promise((ok,ko)=>{
 const H={el,safeUrl,fmtDate,backFace,jsonp,loadScript,loadCss,get cfg(){return cfg},dark:matchMedia('(prefers-color-scheme: dark)').matches};
 const hFor=s=>Object.assign(Object.create(H),{open:i=>openCard(s,i),favBtn:(i,c)=>favBtn(s,i,c),shareBtn:(i,c)=>shareBtn(s,i,c)});
 function openCard(s,i,keep){
+ if(s.noCard)return;
  const h=hFor(s),dlg=$('#dlgCard'),st=$('#cardStage'),bar=$('#cardBar');
  const was=keep&&$('.flip')?.classList.contains('flipped');
  st.innerHTML='';bar.innerHTML='';
  const fl=el('div','flip'),inn=el('div'),fr=el('div','face'),bk=el('div','face back');
  fr.append(s.card?s.card(i,h):defaultCard(s,i));
- bk.append(s.back?s.back(i,h):defaultBack(s,i),personal(s,i));
+ bk.append(s.back?s.back(i,h):defaultBack(s,i),personal(s,i),commentsEl(i));bk.querySelectorAll('.rcoms a').forEach(a=>a.onclick=()=>dlg.close());
  inn.append(fr,bk);fl.append(inn);fl.tabIndex=0;fl.setAttribute('role','button');fl.setAttribute('aria-label','Retourner la fiche');
  const tg=()=>fl.classList.toggle('flipped');
  fl.onclick=e=>{if(!e.target.closest('a,iframe'))tg()};
@@ -395,12 +421,26 @@ function sharersEl(i){
  if(L.length>3)sp.append(' +'+(L.length-3));
  return sp;
 }
-function reshare(s,i){
- if(!configured()){openSettings();return Promise.resolve()}
+function reshare(s,i,note){
  return run(mutate(s.file,d=>{
-  const x=d.items.find(y=>y.id===i.id);if(!x||isSharer(x,me.email))return;
-  (x.reshares=x.reshares||[]).push({by:me.email,at:new Date().toISOString()});
+  const x=d.items.find(y=>y.id===i.id);if(!x||x.by===me.email)return;
+  const L=(x.reshares=x.reshares||[]),r=L.find(y=>y.by===me.email);
+  if(r){if(note)r.note=note;else delete r.note}
+  else{const n={by:me.email,at:new Date().toISOString()};if(note)n.note=note;L.push(n)}
  },me.name+' repartage : '+titleOf(s,i)));
+}
+let rsCtx=null;
+function openReshare(s,i,after){
+ if(!configured()){openSettings();return}
+ const mine=(i.reshares||[]).find(r=>r.by===me.email);
+ rsCtx={s,i,after};
+ $('#rsTitle').textContent=mine?'Mon partage':'Repartager';$('#rsItem').textContent=titleOf(s,i);
+ $('#rsNote').value=mine?.note||'';$('#rsRemove').hidden=!mine;$('#dlgReshare').showModal();
+}
+function commentsEl(i){
+ const d=el('div','rcoms');
+ (i.reshares||[]).filter(r=>r.note).forEach(r=>{const p=el('p','rcom'),a=el('a',null,nameOf(r.by));a.href=profileHref(r.by);p.append(a,' : '+r.note);d.append(p)});
+ return d;
 }
 // Retire mon partage. Si je suis l'auteur d'origine et qu'il y a des repartages, le premier repartageur devient l'auteur.
 function unshare(s,i){
@@ -415,8 +455,8 @@ function shareBtn(s,i,compact,after){
  if(i.by===me.email)return document.createDocumentFragment();
  const on=isSharer(i,me.email),b=el('button','fav shr');b.type='button';
  b.append(icon('repeat'));if(!compact)b.append(on?'Partagé':'Repartager');
- b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'Retirer mon partage':'Repartager');b.title=b.getAttribute('aria-label');
- b.onclick=e=>{e.stopPropagation();b.disabled=true;(on?unshare:reshare)(s,i).then(after)};
+ b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'Modifier mon partage':'Repartager');b.title=b.getAttribute('aria-label');
+ b.onclick=e=>{e.stopPropagation();openReshare(s,i,after)};
  return b;
 }
 function delBtn(s,i,done){
@@ -437,7 +477,7 @@ function like(s,i){
 function itemLi(s,i,tag){
  const li=el('li','item');
  if(tag)li.append(el('p','tag',s.label));
- li.append(s.render?s.render(i,hFor(s)):defaultBody(s,i));li.classList.add('click');li.onclick=e=>{if(!e.target.closest('a,button'))openCard(s,i)};
+ li.append(s.render?s.render(i,hFor(s)):defaultBody(s,i),commentsEl(i));if(!s.noCard){li.classList.add('click');li.onclick=e=>{if(!e.target.closest('a,button'))openCard(s,i)}}
  const m=el('div','meta'),by=sharersEl(i),acts=el('span','acts');
  acts.append(favBtn(s,i),shareBtn(s,i));
  if(i.by===me.email){const ed=el('button',null,'Modifier');ed.onclick=()=>openForm(s,i);acts.append(ed,delBtn(s,i))}
@@ -497,12 +537,16 @@ function renderProfile(){
  const got=mine.reduce((n,x)=>n+(x.i.likes||[]).length,0);
  const head=el('div','phead'),info=el('div');head.append(avatarEl(e,'lg'),info);
  info.append(el('h2','pname',u.name||e));
+ const pi=el('div','pinfo'),row=(k,v)=>{const r=el('div','irow');r.append(el('b',null,k),v);pi.append(r)};
  const mail=el('a',null,e);mail.href='mailto:'+encodeURI(e);
- const meta=el('p','sub');if(u.city)meta.append(u.city+' · ');meta.append(mail);info.append(meta);
- if(u.bio)info.append(el('p','note',u.bio));
- if((u.activities||[]).length){const c=el('div','chips');u.activities.forEach(t=>c.append(chip(t,()=>{$('#qp').value=t;location.hash='#/profils'})));info.append(c)}
- else if(e===me.email)info.append(el('p','help','Ajoutez vos activités pour être trouvé dans l’Annuaire.'));
- p.append(head,el('p','sub',pl(mine.length,'partage')+' · '+pl(faved.length,'favori')+' · '+got+' ♥ reçu'+(got>1?'s':'')));
+ row('E-mail',mail);
+ row('Ville',u.city?el('span',null,u.city):el('span','muted','Non renseignée'));
+ row('Description',u.bio?el('span',null,u.bio):el('span','muted','Non renseignée'));
+ const act=el('span','chips');
+ if((u.activities||[]).length)u.activities.forEach(t=>act.append(chip(t,()=>{$('#qp').value=t;location.hash='#/profils'})));
+ else act.append(el('span','muted','Aucune activité'));
+ row('Activités',act);
+ p.append(head,pi,el('p','sub',pl(mine.length,'partage')+' · '+pl(faved.length,'favori')+' · '+got+' ♥ reçu'+(got>1?'s':'')));
  if(e===me.email){
   const r=el('div','pact'),inp=el('input'),ch=el('button','ghost',me.avatar?'Changer la photo':'Ajouter une photo'),md=el('button','ghost','Modifier mon profil');
   inp.type='file';inp.accept='image/*';inp.hidden=true;ch.onclick=()=>inp.click();md.onclick=openProfile;
@@ -546,7 +590,7 @@ function renderPeople(){
  const ul=$('#peopleList');ul.innerHTML='';
  if(!list.length){ul.append(el('li','empty','Aucun profil ne correspond.'));return}
  list.forEach(P=>{
-  const li=el('li','item'),h=el('h3','t'),a=el('a',null,P.name);a.href=profileHref(P.email);h.append(avatarEl(P.email,'sm'),a);li.append(h);
+  const li=el('li','item'),h=el('h3','t'),a=el('a',null,P.name);li.classList.add('click');li.onclick=e=>{if(!e.target.closest('a,button'))location.hash=profileHref(P.email)};a.href=profileHref(P.email);h.append(avatarEl(P.email,'sm'),a);li.append(h);
   const by={};P.shares.forEach(x=>by[x.s.label]=(by[x.s.label]||0)+1);
   const acts=Object.entries(by).map(([k,n])=>k+' ('+n+')').join(', ');
   li.append(el('p','sub',[P.u.city,pl(P.shares.length,'partage')+(acts?' : '+acts:'')].filter(Boolean).join(' · ')));
@@ -637,7 +681,7 @@ $('#fAdd').addEventListener('submit',e=>{
   const k=norm(t),dup=itemsOf(s).find(x=>norm(titleOf(s,x))===k);
   if(dup){
    if(isSharer(dup,me.email)){alert('Vous avez déjà partagé « '+t+' ».');e.preventDefault();return}
-   if(confirm('« '+t+' » existe déjà (partagé par '+sharersOf(dup).map(x=>nameOf(x.by)).join(', ')+').\n\nOK : le repartager.\nAnnuler : l’ajouter quand même comme nouvel élément.')){reshare(s,dup);return}
+   if(confirm('« '+t+' » existe déjà (partagé par '+sharersOf(dup).map(x=>nameOf(x.by)).join(', ')+').\n\nOK : le repartager.\nAnnuler : l’ajouter quand même comme nouvel élément.')){setTimeout(()=>openReshare(s,dup),0);return}
   }
  }
  if(editId){
@@ -650,6 +694,14 @@ $('#fAdd').addEventListener('submit',e=>{
  }else run(mutate(s.file,d=>{d.items.push({...vals,id:crypto.randomUUID(),by:me.email,at:new Date().toISOString()})},me.name+' ajoute : '+t));
 });
 $('#q').oninput=render;$('#dlgCard').addEventListener('close',()=>{$('#cardStage').innerHTML=''});$('#dlgCard').onclick=e=>{if(!e.target.closest('.flip,#cardBar'))$('#dlgCard').close()};$('#qp').oninput=render;$('#pSec').onchange=render;
+
+/* ---------- Repartage : commentaire modifiable, retrait avec confirmation ---------- */
+$('#rsCancel').onclick=()=>$('#dlgReshare').close();
+$('#rsRemove').onclick=()=>{
+ const c=rsCtx;
+ if(confirm('Retirer votre partage ? Cela revient à retirer ce contenu de votre profil.')){$('#dlgReshare').close();unshare(c.s,c.i).then(c.after)}
+};
+$('#fReshare').addEventListener('submit',()=>{const c=rsCtx;reshare(c.s,c.i,$('#rsNote').value.trim()).then(c.after)});
 
 /* ---------- Profil (infos + activités) ---------- */
 let ptags=[];
