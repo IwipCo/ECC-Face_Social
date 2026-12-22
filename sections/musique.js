@@ -1,7 +1,7 @@
 // Musique : API Deezer (sans clé ; pas de CORS, donc JSONP) + lecteur Deezer intégré
 const D = 'https://api.deezer.com';
 export default {
-  id: 'musique', label: 'Musique', file: 'musique.json', image: 'cover',
+  id: 'musique', icon: 'music', label: 'Musique', file: 'musique.json', image: 'cover',
   fields: [
     { key: 'title', label: 'Titre', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Artiste', type: 'text', role: 'line' },
