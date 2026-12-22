@@ -205,8 +205,7 @@ li.empty{grid-column:1/-1}
    <p class="help">Gratuite pour un usage non commercial : themoviedb.org, Paramètres, API. Collez le jeton d’accès en lecture ou la clé v3.</p>
   </fieldset>
   <fieldset><legend>Inviter quelqu’un</legend>
-   <label for="invPw">Mot de passe de l’invitation (recommandé)</label><input id="invPw" type="password" autocomplete="new-password">
-   <p class="help">Le lien contient l’accès au dépôt de données (token GitHub) et la clé TMDB : quiconque l’a peut modifier ou effacer les données. Envoyez-le par un canal privé. Avec un mot de passe, il est chiffré : transmettez le mot de passe séparément.</p>
+   <p class="help">Le lien contient l’accès au dépôt de données (token GitHub) et la clé TMDB : quiconque l’a peut modifier ou effacer les données. Envoyez-le par un canal privé.</p>
    <div class="row"><button type="button" class="ghost" id="invGen">Générer le lien</button><button type="button" class="ghost" id="invCopy" hidden>Copier</button></div>
    <input id="invOut" readonly hidden aria-label="Lien d’invitation">
    <p class="help" id="invMsg"></p>
@@ -315,7 +314,6 @@ function defaultBody(s,i){
  const tg=tagsOf(s,i);if(tg.length){const c=el('div','chips');tg.forEach(t=>c.append(chip(t,()=>pickTag(s,t))));b.append(c)}
  const ln=s.fields.filter(f=>f.role==='line'&&i[f.key]).map(f=>f.type==='date'?fmtDate(i[f.key]):i[f.key]).join(', ');
  if(ln)b.append(el('p','sub',ln));
- const nf=F('note');if(nf&&i[nf.key])b.append(el('p','note',i[nf.key]));
  const im=s.image&&i[s.image];if(!im)return b;
  const w=el('div','rowi');w.append(thumb(im),b);return w;
 }
@@ -369,7 +367,7 @@ function openCard(s,i,keep){
  st.innerHTML='';bar.innerHTML='';
  const fl=el('div','flip'),inn=el('div'),fr=el('div','face'),bk=el('div','face back');
  fr.append(s.card?s.card(i,h):defaultCard(s,i));
- bk.append(s.back?s.back(i,h):defaultBack(s,i),ratingLine(s,i,reopen),personal(s,i),commentsEl(i));bk.querySelectorAll('.rcoms a').forEach(a=>a.onclick=()=>dlg.close());
+ bk.append(s.back?s.back(i,h):defaultBack(s,i),ratingLine(s,i,reopen),commentsEl(s,i));bk.querySelectorAll('.rcoms a').forEach(a=>a.onclick=()=>dlg.close());
  inn.append(fr,bk);fl.append(inn);fl.tabIndex=0;fl.setAttribute('role','button');fl.setAttribute('aria-label','Retourner la fiche');
  const tg=()=>fl.classList.toggle('flipped');
  fl.onclick=e=>{if(!e.target.closest('a,iframe'))tg()};
@@ -433,9 +431,12 @@ const tagSel={};
 const tagOk=(s,i)=>{const sel=tagSel[s.id];return!sel||!sel.size||[...sel].every(k=>tagsOf(s,i).some(t=>tn(t)===k))};
 function sectionTags(s){
  const f=tagField(s),m=new Map();if(!f)return[];
+ const pin=(f.pin||[]).map(tn);
  (f.suggest||[]).forEach(t=>m.set(tn(t),{label:t,n:0}));
+ (f.pin||[]).forEach(t=>{const k=tn(t);m.set(k,{...(m.get(k)||{label:t,n:0}),pin:true})});
  itemsOf(s).forEach(i=>tagsOf(s,i).forEach(t=>{const k=tn(t),o=m.get(k)||{label:t,n:0};o.n++;m.set(k,o)}));
- return[...m.values()].sort((a,b)=>b.n-a.n||a.label.localeCompare(b.label));
+ const rk=x=>{const k=pin.indexOf(tn(x.label));return k<0?1e9:k};
+ return[...m.values()].sort((a,b)=>rk(a)-rk(b)||b.n-a.n||a.label.localeCompare(b.label));
 }
 function tagsEl(s,i){const d=el('div','ctags');tagsOf(s,i).slice(0,4).forEach(t=>d.append(el('span','ctag',t)));return d}
 function pickTag(s,t){
@@ -462,6 +463,13 @@ function tagEditor(all,max){
  inp.onkeydown=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();add(inp.value);inp.value=''}};
  draw();
  return{el:root,get:()=>{add(inp.value);inp.value='';return[...tags]},set:a=>{tags=[...a];draw()}};
+}
+const itemDate=i=>String(i.date||i.year||'');
+function sameItem(s,a,b){
+ if(norm(titleOf(s,a))!==norm(titleOf(s,b)))return false;
+ const da=itemDate(a),db=itemDate(b);if(da&&db&&da!==db)return false;
+ if(a.lat&&a.lon&&b.lat&&b.lon&&(Math.abs(a.lat-b.lat)>.002||Math.abs(a.lon-b.lon)>.003))return false;
+ return true;
 }
 const GROUP='ECCF'; // nom affiché pour la note du groupe
 const ratingOf=(s,i)=>{const f=s.fields.find(f=>f.role==='rating');return f?+i[f.key]||0:0};
@@ -519,9 +527,11 @@ function openReshare(s,i,after){
  $('#rsTitle').textContent=mine?'Mon partage':'Repartager';$('#rsItem').textContent=titleOf(s,i);
  $('#rsNote').value=mine?.note||'';$('#rsRemove').hidden=!mine;$('#dlgReshare').showModal();
 }
-function commentsEl(i){
- const d=el('div','rcoms');
- (i.reshares||[]).filter(r=>r.note).forEach(r=>{const p=el('p','rcom'),a=el('a',null,nameOf(r.by));a.href=profileHref(r.by);p.append(a,' : '+r.note);d.append(p)});
+function commentsEl(s,i){
+ const d=el('div','rcoms'),nf=s.fields.find(f=>f.role==='note'),L=[];
+ if(nf&&i[nf.key])L.push([i.by,i[nf.key]]);
+ (i.reshares||[]).filter(r=>r.note).forEach(r=>L.push([r.by,r.note]));
+ L.forEach(([by,t])=>{const p=el('p','rcom'),a=el('a',null,nameOf(by));a.href=profileHref(by);p.append(a,' : '+t);d.append(p)});
  return d;
 }
 // Retire mon partage. Si je suis l'auteur d'origine et qu'il y a des repartages, le premier repartageur devient l'auteur.
@@ -566,7 +576,7 @@ function like(s,i){
 function itemLi(s,i,tag){
  const li=el('li','item');
  if(tag)li.append(el('p','tag',typeof tag==='string'?tag:s.label));
- li.append(s.render?s.render(i,hFor(s)):defaultBody(s,i),commentsEl(i),ratingLine(s,i));if(!s.noCard){li.classList.add('click');li.onclick=e=>{if(!e.target.closest('a,button'))openCard(s,i)}}
+ li.append(s.render?s.render(i,hFor(s)):defaultBody(s,i),commentsEl(s,i),ratingLine(s,i));if(!s.noCard){li.classList.add('click');li.onclick=e=>{if(!e.target.closest('a,button'))openCard(s,i)}}
  const m=el('div','meta'),by=sharersEl(i),acts=el('span','acts');
  acts.append(favBtn(s,i),shareBtn(s,i));
  if(i.by===me.email){const ed=el('button',null,'Modifier');ed.onclick=()=>openForm(s,i);acts.append(ed,delBtn(s,i))}
@@ -597,7 +607,7 @@ function renderHome(){
  const modes=modesOf(s),saved=ls('mode_'+s.id),mode=modes.includes(saved)?saved:modes[0];
  if(modes.length>1)modes.forEach(m=>{const b=el('button',null,m);b.setAttribute('aria-pressed',m===mode);b.onclick=()=>{lsSet('mode_'+s.id,m);render()};mb.append(b)});
  ul.hidden=mode!=='Liste';alt.hidden=mode==='Liste';
- const ts=sectionTags(s).filter(x=>x.n>0),sel0=tagSel[s.id]||new Set();
+ const ts=sectionTags(s).filter(x=>x.n>0||x.pin),sel0=tagSel[s.id]||new Set();
  ts.forEach(x=>{
   const k=tn(x.label),b=chip(x.label+' ('+x.n+')',()=>{const c=tagSel[s.id]=new Set(sel0);c.has(k)?c.delete(k):c.add(k);render()});
   b.setAttribute('aria-pressed',sel0.has(k));$('#tagFilter').append(b);
@@ -779,10 +789,11 @@ $('#fAdd').addEventListener('submit',e=>{
  s.fields.forEach(f=>{if(f.type==='tags'){vals[f.key]=tagEds[f.key].get();return}const v=$('#f_'+f.key).value.trim();vals[f.key]=f.type==='rating'?+v:v});
  const t=vals[s.fields.find(f=>f.role==='title').key];
  if(!editId){
-  const k=norm(t),dup=itemsOf(s).find(x=>norm(titleOf(s,x))===k);
+  const dup=itemsOf(s).find(x=>sameItem(s,x,vals));
   if(dup){
-   if(isSharer(dup,me.email)){alert('Vous avez déjà partagé « '+t+' ».');e.preventDefault();return}
-   if(confirm('« '+t+' » existe déjà (partagé par '+sharersOf(dup).map(x=>nameOf(x.by)).join(', ')+').\n\nOK : le repartager.\nAnnuler : l’ajouter quand même comme nouvel élément.')){setTimeout(()=>openReshare(s,dup),0);return}
+   if(isSharer(dup,me.email))alert('Vous partagez déjà « '+t+' ».');
+   else if(confirm('« '+t+' » existe déjà (partagé par '+sharersOf(dup).map(x=>nameOf(x.by)).join(', ')+').\n\nOK : le repartager à la place.\nAnnuler : ne rien ajouter.'))setTimeout(()=>openReshare(s,dup),0);
+   return;
   }
  }
  if(editId){
@@ -799,44 +810,21 @@ $('#q').oninput=render;$('#dlgCard').addEventListener('close',()=>{$('#cardStage
 /* ---------- Invitation par lien (le jeton est dans le fragment # : il n'est jamais envoyé au serveur) ---------- */
 const b64e=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const b64d=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-async function pwKey(pw,salt){
- const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
- return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-}
-async function sealInvite(obj,pw){
- const txt=new TextEncoder().encode(JSON.stringify(obj));
- if(!pw)return'p.'+b64e(txt);
- const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
- const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await pwKey(pw,salt),txt));
- return'e.'+b64e(new Uint8Array([...salt,...iv,...ct]));
-}
-async function openInvite(tok,pw){
- const d=b64d(tok.slice(2));
- if(tok[0]==='p')return JSON.parse(new TextDecoder().decode(d));
- return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(16,28)},await pwKey(pw,d.slice(0,16)),d.slice(28))));
-}
 async function handleInvite(){
  const m=location.hash.match(/^#invite=([\w.-]+)$/);if(!m)return;
- const tok=m[1];history.replaceState(null,'',location.href.split('#')[0]);
- let d=null;
- try{
-  if(tok[0]==='p')d=await openInvite(tok);
-  else for(let k=0;k<3&&!d;k++){const pw=prompt(k?'Mot de passe incorrect. Réessayez :':'Mot de passe de l’invitation :');if(pw===null)return;try{d=await openInvite(tok,pw)}catch{}}
- }catch{}
+ history.replaceState(null,'',location.href.split('#')[0]);
+ let d=null;try{d=JSON.parse(new TextDecoder().decode(b64d(m[1].replace(/^p\./,''))))}catch{}
  if(!d||!d.owner||!d.repo||!d.token){alert('Invitation illisible ou incorrecte.');return}
  if(!confirm('Rejoindre « '+d.owner+'/'+d.repo+' » ?'+(cfg.token?'\n\nVotre connexion actuelle sera remplacée.':'')))return;
  cfg={...cfg,owner:d.owner,repo:d.repo,dir:d.dir||'',branch:d.branch||'main',token:d.token,tmdb:d.tmdb||cfg.tmdb||''};
  lsSet('cfg',cfg);
 }
-$('#invGen').onclick=async()=>{
+$('#invGen').onclick=()=>{
  const g=id=>$(id).value.trim(),msg=$('#invMsg');
  const d={v:1,owner:g('#sOwner'),repo:g('#sRepo'),dir:g('#sDir').replace(/^\/|\/$/g,''),branch:g('#sBranch'),token:g('#sToken'),tmdb:g('#sTmdb')};
  if(!d.owner||!d.repo||!d.token){msg.textContent='Renseignez d’abord le dépôt et le token GitHub ci-dessus.';return}
- try{
-  const pw=$('#invPw').value,link=location.href.split('#')[0]+'#invite='+await sealInvite(d,pw);
-  $('#invOut').value=link;$('#invOut').hidden=false;$('#invCopy').hidden=false;
-  msg.textContent=pw?'Lien chiffré : transmettez le mot de passe par un autre canal.':'Lien non chiffré : quiconque l’obtient accède aux données.';
- }catch(e){msg.textContent=e.message}
+ $('#invOut').value=location.href.split('#')[0]+'#invite='+b64e(new TextEncoder().encode(JSON.stringify(d)));
+ $('#invOut').hidden=false;$('#invCopy').hidden=false;msg.textContent='Lien prêt : quiconque l’obtient accède aux données.';
 };
 $('#invCopy').onclick=async()=>{const o=$('#invOut');try{await navigator.clipboard.writeText(o.value);$('#invMsg').textContent='Lien copié.'}catch{o.select();$('#invMsg').textContent='Lien sélectionné : copiez-le manuellement.'}};
 
