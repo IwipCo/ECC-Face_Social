@@ -12,6 +12,7 @@ async function call(h, path, q = {}) {
 }
 export default {
   id: 'films', icon: 'film', label: 'Films & séries', file: 'films.json', image: 'poster',
+  official: i => i.vote ? i.vote + ' · TMDB' : '',
   fields: [
     { key: 'title', label: 'Titre', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Réalisation', type: 'text', role: 'line' },
@@ -63,7 +64,7 @@ export default {
     return h.backFace({
       title: i.title,
       tags: h.tags(i), meta: [i.date && i.date.slice(0, 4), i.runtime].filter(Boolean).join(' · '),
-      rows: [['Réalisation', i.sub], ['Avec', i.cast], ['Note spectateurs', i.vote]],
+      rows: [['Réalisation', i.sub], ['Avec', i.cast]],
       text: i.overview, extra: player,
       links: [['Bande-annonce sur YouTube', i.trailer], ['Fiche TMDB', i.link]],
       foot: 'Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.'
