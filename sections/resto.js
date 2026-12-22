@@ -2,6 +2,19 @@
 // Politique Nominatim : 1 requête/s pour toute l'appli, pas d'autocomplétion (la recherche ne part qu'au clic ou à Entrée).
 const LC = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
 const LJ = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+// Aperçu de localisation : 3x3 tuiles OpenStreetMap centrées sur le restaurant (sans Leaflet)
+function preview(i, h) {
+  const box = h.el('div', 'mapprev'), z = 15, n = 2 ** z, rad = i.lat * Math.PI / 180;
+  const xf = (i.lon + 180) / 360 * n, yf = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n;
+  const x0 = Math.floor(xf), y0 = Math.floor(yf), g = h.el('div', 'mapgrid');
+  g.style.cssText = `left:calc(50% - ${256 + (xf - x0) * 256}px);top:calc(50% - ${256 + (yf - y0) * 256}px)`;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const t = h.el('img'); t.src = `https://tile.openstreetmap.org/${z}/${x0 + dx}/${y0 + dy}.png`; t.alt = ''; t.loading = 'lazy';
+    t.style.cssText = `left:${(dx + 1) * 256}px;top:${(dy + 1) * 256}px`; g.append(t);
+  }
+  box.append(g, h.el('span', 'pin'), h.el('span', 'mapattr', '© OpenStreetMap'));
+  return box;
+}
 let last = null; // position de la carte conservée entre deux rafraîchissements
 export default {
   id: 'resto', icon: 'utensils', label: 'Restaurants', file: 'resto.json',
@@ -29,11 +42,26 @@ export default {
       lat: +p.lat, lon: +p.lon, osm: `https://www.openstreetmap.org/${p.osm_type}/${p.osm_id}`
     };
   },
-  back: (i, h) => h.backFace({
-    title: i.title, rows: [['Cuisine', i.sub], ['Adresse', i.place], ['Téléphone', i.phone], ['Horaires (OSM)', i.hours]],
-    links: [['Site web', i.link], i.lat ? ['Voir sur la carte', `https://www.openstreetmap.org/?mlat=${i.lat}&mlon=${i.lon}#map=17/${i.lat}/${i.lon}`] : [], ['Fiche OpenStreetMap', i.osm]],
-    foot: 'Données © contributeurs OpenStreetMap.'
-  }),
+  card(i, h) {
+    const c = h.el('div', 'cface'), cap = h.el('div', 'cap');
+    if (i.lat && i.lon) c.append(preview(i, h)); else c.classList.add('noimg');
+    cap.append(h.el('strong', null, i.title)); if (i.sub) cap.append(h.el('span', null, i.sub));
+    c.append(cap); return c;
+  },
+  back(i, h) {
+    const map = i.lat && i.lon ? `https://www.openstreetmap.org/?mlat=${i.lat}&mlon=${i.lon}#map=17/${i.lat}/${i.lon}` : '';
+    let extra = null;
+    if (map) {
+      extra = h.el('a'); extra.href = map; extra.target = '_blank'; extra.rel = 'noopener noreferrer'; extra.title = 'Ouvrir la carte';
+      extra.style.cssText = 'display:block;height:10rem;border-radius:8px;overflow:hidden;margin-top:.8rem';
+      extra.append(preview(i, h));
+    }
+    return h.backFace({
+      title: i.title, rows: [['Cuisine', i.sub], ['Adresse', i.place], ['Téléphone', i.phone], ['Horaires (OSM)', i.hours]],
+      extra, links: [['Site web', i.link], ['Fiche OpenStreetMap', i.osm]],
+      foot: 'Données © contributeurs OpenStreetMap.'
+    });
+  },
   views: {
     async Carte(items, box, h) {
       const pts = items.filter(i => i.lat && i.lon), m = h.el('div', 'map');
