@@ -1,7 +1,7 @@
 // Livres & BD : API Open Library (libre, sans clé)
 const OL = 'https://openlibrary.org';
 export default {
-  id: 'livres', label: 'Livres & BD', file: 'livres.json', image: 'cover',
+  id: 'livres', icon: 'book', label: 'Livres & BD', file: 'livres.json', image: 'cover',
   fields: [
     { key: 'title', label: 'Titre', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Auteur ou autrice', type: 'text', role: 'line' },
