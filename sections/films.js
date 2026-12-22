@@ -16,7 +16,7 @@ export default {
   fields: [
     { key: 'title', label: 'Titre', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Réalisation', type: 'text', role: 'line' },
-    { key: 'kind', label: 'Type et genres', type: 'tags', role: 'tags', suggest: ['Film', 'Série', 'Documentaire', 'Animation'] },
+    { key: 'kind', label: 'Type et genres', type: 'tags', role: 'tags', pin: ['Film', 'Série'], suggest: ['Film', 'Série', 'Documentaire', 'Animation'] },
     { key: 'date', label: 'Sortie', type: 'date', role: 'line' },
     { key: 'link', label: 'Lien TMDB', type: 'url', role: 'link' },
     { key: 'rating', label: 'Ma note', type: 'rating', role: 'rating' },
