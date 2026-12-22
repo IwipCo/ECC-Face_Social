@@ -568,6 +568,9 @@ function unshare(s,i){
   }
   else x.reshares=(x.reshares||[]).filter(r=>r.by!==me.email);
   if(x.reshares&&!x.reshares.length)delete x.reshares;
+  // Retirer son partage retire aussi ses propres favori, note et commentaire sur cet élément
+  x.likes=(x.likes||[]).filter(e=>e!==me.email);if(!x.likes.length)delete x.likes;
+  if(x.ratings){delete x.ratings[me.email];if(!Object.keys(x.ratings).length)delete x.ratings}
  },'Retrait du partage par '+me.name));
 }
 function shareBtn(s,i,compact,after){
@@ -580,7 +583,7 @@ function shareBtn(s,i,compact,after){
 }
 function delBtn(s,i,done){
  const multi=sharersOf(i).length>1,d=el('button',null,multi?'Retirer mon partage':'Supprimer');
- d.onclick=()=>{if(confirm(multi?'Retirer votre partage ? L’élément reste visible pour les autres.':'Supprimer cette recommandation ?'))unshare(s,i).then(done)};
+ d.onclick=()=>{if(confirm(multi?'Retirer votre partage ? L’élément reste visible pour les autres.\n\nVotre favori, votre note et votre commentaire sur cet élément seront aussi retirés.':'Supprimer cette recommandation ? Les favoris, notes et commentaires associés seront supprimés.'))unshare(s,i).then(done)};
  return d;
 }
 function favBtn(s,i,compact){
@@ -870,7 +873,7 @@ $('#invCopy').onclick=async()=>{const o=$('#invOut');try{await navigator.clipboa
 $('#rsCancel').onclick=()=>$('#dlgReshare').close();
 $('#rsRemove').onclick=()=>{
  const c=rsCtx;
- if(confirm('Retirer votre partage ? Cela revient à retirer ce contenu de votre profil.')){$('#dlgReshare').close();unshare(c.s,c.i).then(c.after)}
+ if(confirm('Retirer votre partage ? Cela revient à retirer ce contenu de votre profil.\n\nVotre favori, votre note et votre commentaire sur cet élément seront aussi retirés.')){$('#dlgReshare').close();unshare(c.s,c.i).then(c.after)}
 };
 $('#fReshare').addEventListener('submit',()=>{const c=rsCtx;reshare(c.s,c.i,$('#rsNote').value.trim()).then(c.after)});
 
