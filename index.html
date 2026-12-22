@@ -156,6 +156,9 @@ li.empty{grid-column:1/-1}
 .ctags{display:flex;flex-wrap:wrap;gap:.25rem;margin-bottom:.35rem}
 .cap .ctag{background:rgba(255,255,255,.22);border-radius:999px;padding:0 .5rem;font-size:.7rem;color:#fff;opacity:1}
 .tagpick .help{margin:.5rem 0 .1rem}
+.rline{display:flex;flex-wrap:wrap;gap:.3rem 1rem;align-items:center;margin-top:.5rem;font-size:.9rem;color:var(--muted)}
+.rate button{background:none;border:0;padding:0 .05rem;color:var(--accent);font-size:1.15rem;cursor:pointer}
+.cap .crate{font-size:.75rem;opacity:1;font-weight:600;margin-top:.15rem}
 .evt{display:block;width:100%;text-align:left;background:var(--accent);color:var(--on-accent);border:0;border-radius:4px;padding:.1rem .3rem;margin-top:2px;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
@@ -200,6 +203,13 @@ li.empty{grid-column:1/-1}
   <fieldset><legend>Services (facultatif)</legend>
    <label for="sTmdb">Clé API TMDB (films et séries)</label><input id="sTmdb" type="password" autocomplete="off">
    <p class="help">Gratuite pour un usage non commercial : themoviedb.org, Paramètres, API. Collez le jeton d’accès en lecture ou la clé v3.</p>
+  </fieldset>
+  <fieldset><legend>Inviter quelqu’un</legend>
+   <label for="invPw">Mot de passe de l’invitation (recommandé)</label><input id="invPw" type="password" autocomplete="new-password">
+   <p class="help">Le lien contient l’accès au dépôt de données (token GitHub) et la clé TMDB : quiconque l’a peut modifier ou effacer les données. Envoyez-le par un canal privé. Avec un mot de passe, il est chiffré : transmettez le mot de passe séparément.</p>
+   <div class="row"><button type="button" class="ghost" id="invGen">Générer le lien</button><button type="button" class="ghost" id="invCopy" hidden>Copier</button></div>
+   <input id="invOut" readonly hidden aria-label="Lien d’invitation">
+   <p class="help" id="invMsg"></p>
   </fieldset>
   <div class="actions"><button type="button" class="ghost" id="cancelS">Annuler</button><button class="primary" value="ok">Enregistrer</button></div>
  </form>
@@ -301,8 +311,6 @@ function defaultBody(s,i){
  const F=r=>s.fields.find(f=>f.role===r),b=el('div'),top=el('div','top');
  const T=i[F('title').key],LK=F('link'),href=s.noCard&&LK&&safeUrl(i[LK.key]);
  if(href){const h3=el('h3','t'),a=el('a',null,T);a.href=href;a.target='_blank';a.rel='noopener noreferrer';h3.append(a);top.append(h3)}else top.append(el('h3','t',T));
- const rf=F('rating');
- if(rf&&i[rf.key]>0){const n=+i[rf.key],st=el('span','stars','★'.repeat(n)+'☆'.repeat(5-n));st.setAttribute('aria-label',n+' sur 5');top.append(st)}
  b.append(top);
  const tg=tagsOf(s,i);if(tg.length){const c=el('div','chips');tg.forEach(t=>c.append(chip(t,()=>pickTag(s,t))));b.append(c)}
  const ln=s.fields.filter(f=>f.role==='line'&&i[f.key]).map(f=>f.type==='date'?fmtDate(i[f.key]):i[f.key]).join(', ');
@@ -316,7 +324,7 @@ function defaultCard(s,i){
  if(im)c.append(thumb(im,'cimg'));else c.classList.add('noimg');
  cap.append(tagsEl(s,i),el('strong',null,titleOf(s,i)));
  const f=s.fields.find(f=>f.role==='line'&&i[f.key]&&f.type!=='date');if(f)cap.append(el('span',null,i[f.key]));
- c.append(cap);return c;
+ cap.append(rateEl(s,i));c.append(cap);return c;
 }
 function backFace(o){
  const b=el('div','bk');b.append(el('h3','t',o.title||''));
@@ -352,15 +360,16 @@ const jsonp=u=>new Promise((ok,ko)=>{
  x.src=u+(u.includes('?')?'&':'?')+'output=jsonp&callback='+cb;document.head.append(x);
 });
 const H={el,safeUrl,fmtDate,backFace,jsonp,loadScript,loadCss,get cfg(){return cfg},dark:matchMedia('(prefers-color-scheme: dark)').matches};
-const hFor=s=>Object.assign(Object.create(H),{open:i=>openCard(s,i),favBtn:(i,c)=>favBtn(s,i,c),shareBtn:(i,c)=>shareBtn(s,i,c),tags:i=>tagsOf(s,i),tagsEl:i=>tagsEl(s,i)});
+const hFor=s=>Object.assign(Object.create(H),{open:i=>openCard(s,i),favBtn:(i,c)=>favBtn(s,i,c),shareBtn:(i,c)=>shareBtn(s,i,c),tags:i=>tagsOf(s,i),tagsEl:i=>tagsEl(s,i),rateEl:i=>rateEl(s,i)});
 function openCard(s,i,keep){
  if(s.noCard)return;
  const h=hFor(s),dlg=$('#dlgCard'),st=$('#cardStage'),bar=$('#cardBar');
  const was=keep&&$('.flip')?.classList.contains('flipped');
+ const reopen=()=>{const n=itemsOf(s).find(x=>x.id===i.id);if(n&&dlg.open)openCard(s,n,true)};
  st.innerHTML='';bar.innerHTML='';
  const fl=el('div','flip'),inn=el('div'),fr=el('div','face'),bk=el('div','face back');
  fr.append(s.card?s.card(i,h):defaultCard(s,i));
- bk.append(s.back?s.back(i,h):defaultBack(s,i),personal(s,i),commentsEl(i));bk.querySelectorAll('.rcoms a').forEach(a=>a.onclick=()=>dlg.close());
+ bk.append(s.back?s.back(i,h):defaultBack(s,i),ratingLine(s,i,reopen),personal(s,i),commentsEl(i));bk.querySelectorAll('.rcoms a').forEach(a=>a.onclick=()=>dlg.close());
  inn.append(fr,bk);fl.append(inn);fl.tabIndex=0;fl.setAttribute('role','button');fl.setAttribute('aria-label','Retourner la fiche');
  const tg=()=>fl.classList.toggle('flipped');
  fl.onclick=e=>{if(!e.target.closest('a,iframe'))tg()};
@@ -454,6 +463,36 @@ function tagEditor(all,max){
  draw();
  return{el:root,get:()=>{add(inp.value);inp.value='';return[...tags]},set:a=>{tags=[...a];draw()}};
 }
+const GROUP='ECCF'; // nom affiché pour la note du groupe
+const ratingOf=(s,i)=>{const f=s.fields.find(f=>f.role==='rating');return f?+i[f.key]||0:0};
+const ratingsMap=(s,i)=>{const m={...(i.ratings||{})},r=ratingOf(s,i);if(r>0)m[i.by]=r;return m};
+const groupAvg=(s,i)=>{const v=Object.values(ratingsMap(s,i)).filter(n=>n>0);return v.length?{avg:v.reduce((a,b)=>a+b,0)/v.length,n:v.length}:null};
+const myRating=(s,i)=>ratingsMap(s,i)[me.email]||0;
+const noFrag=()=>document.createDocumentFragment();
+function rate(s,i,n){
+ if(!configured()){openSettings();return Promise.resolve()}
+ const rf=s.fields.find(f=>f.role==='rating');
+ return run(mutate(s.file,d=>{
+  const x=d.items.find(y=>y.id===i.id);if(!x)return;
+  if(x.by===me.email){if(rf)x[rf.key]=n}
+  else{x.ratings=x.ratings||{};if(n)x.ratings[me.email]=n;else delete x.ratings[me.email];if(!Object.keys(x.ratings).length)delete x.ratings}
+ },me.name+' note : '+titleOf(s,i)));
+}
+function starWidget(s,i,after){
+ const w=el('span','rate'),my=myRating(s,i);w.setAttribute('role','group');w.setAttribute('aria-label','Ma note');
+ for(let n=1;n<=5;n++){const b=el('button',null,n<=my?'★':'☆');b.type='button';b.setAttribute('aria-label',n+' sur 5');b.setAttribute('aria-pressed',n<=my);b.onclick=e=>{e.stopPropagation();rate(s,i,n===my?0:n).then(after)};w.append(b)}
+ return w;
+}
+function ratingLine(s,i,after){
+ if(!s.fields.some(f=>f.role==='rating'))return noFrag();
+ const d=el('div','rline'),off=s.official?s.official(i):'',g=groupAvg(s,i);
+ if(off)d.append(el('span',null,'Officielle : '+off));
+ const gs=el('span',null,GROUP+' : '+(g?'★ '+g.avg.toFixed(1)+'/5 ('+g.n+')':'pas encore de note'));
+ if(g)gs.title=Object.entries(ratingsMap(s,i)).map(([e,n])=>nameOf(e)+' : '+n+'/5').join('\n');
+ d.append(gs,el('span',null,'Ma note :'),starWidget(s,i,after));
+ return d;
+}
+function rateEl(s,i){const g=groupAvg(s,i);return g?el('span','crate',GROUP+' ★ '+g.avg.toFixed(1)):noFrag()}
 const sharersOf=i=>[{by:i.by,at:i.at},...(i.reshares||[])];
 const isSharer=(i,e)=>sharersOf(i).some(x=>x.by===e);
 const shareAt=(i,e)=>sharersOf(i).find(x=>x.by===e)?.at||i.at;
@@ -489,7 +528,14 @@ function commentsEl(i){
 function unshare(s,i){
  return run(mutate(s.file,d=>{
   const x=d.items.find(y=>y.id===i.id);if(!x)return;
-  if(x.by===me.email){const n=(x.reshares||[]).shift();if(n)x.by=n.by;else d.items=d.items.filter(y=>y!==x)}
+  if(x.by===me.email){
+   const n=(x.reshares||[]).shift();
+   if(n){
+    const rf=s.fields.find(f=>f.role==='rating'),nf=s.fields.find(f=>f.role==='note');
+    x.by=n.by;if(rf)x[rf.key]=(x.ratings||{})[n.by]||0;if(nf)x[nf.key]=n.note||'';
+    if(x.ratings){delete x.ratings[n.by];if(!Object.keys(x.ratings).length)delete x.ratings}
+   }else d.items=d.items.filter(y=>y!==x);
+  }
   else x.reshares=(x.reshares||[]).filter(r=>r.by!==me.email);
   if(x.reshares&&!x.reshares.length)delete x.reshares;
  },'Retrait du partage par '+me.name));
@@ -519,8 +565,8 @@ function like(s,i){
 }
 function itemLi(s,i,tag){
  const li=el('li','item');
- if(tag)li.append(el('p','tag',s.label));
- li.append(s.render?s.render(i,hFor(s)):defaultBody(s,i),commentsEl(i));if(!s.noCard){li.classList.add('click');li.onclick=e=>{if(!e.target.closest('a,button'))openCard(s,i)}}
+ if(tag)li.append(el('p','tag',typeof tag==='string'?tag:s.label));
+ li.append(s.render?s.render(i,hFor(s)):defaultBody(s,i),commentsEl(i),ratingLine(s,i));if(!s.noCard){li.classList.add('click');li.onclick=e=>{if(!e.target.closest('a,button'))openCard(s,i)}}
  const m=el('div','meta'),by=sharersEl(i),acts=el('span','acts');
  acts.append(favBtn(s,i),shareBtn(s,i));
  if(i.by===me.email){const ed=el('button',null,'Modifier');ed.onclick=()=>openForm(s,i);acts.append(ed,delBtn(s,i))}
@@ -576,7 +622,7 @@ function renderHome(){
  reset();alt.dataset.sig=sig;
  Promise.resolve(s.views[mode](items,alt,hFor(s))).catch(e=>status(e.message,true));
 }
-const closedSecs=new Set();
+const closedSecs=new Set();let pfilter='all';
 function renderProfile(){
  const p=$('#profile');p.innerHTML='';
  const e=view.email,u=profOf(e),byDate=(a,b)=>b.i.at.localeCompare(a.i.at);
@@ -604,16 +650,22 @@ function renderProfile(){
   if(me.avatar){const rm=el('button','ghost','Retirer la photo');rm.onclick=()=>{me.avatar='';save(me,'Photo retirée par '+me.name)};r.append(rm)}
   r.append(md);p.append(r);
  }
- const secs=SEC.map(s=>({s,m:mine.filter(x=>x.s===s),f:faved.filter(x=>x.s===s)})).filter(x=>x.m.length||x.f.length);
+ const flt=el('div','chips');
+ [['all','Tout'],['shared','Partages'],['faved','Favoris']].forEach(([k,t])=>{const b=chip(t,()=>{pfilter=k;render()});b.setAttribute('aria-pressed',pfilter===k);flt.append(b)});
+ p.append(flt);
+ const secs=SEC.map(s=>{
+  const m=new Set(mine.filter(x=>x.s===s).map(x=>x.i)),f=new Set(faved.filter(x=>x.s===s).map(x=>x.i));
+  const all=[...new Set([...m,...f])].filter(i=>pfilter==='shared'?m.has(i):pfilter==='faved'?f.has(i):true)
+   .sort((a,b)=>(m.has(b)?shareAt(b,e):b.at).localeCompare(m.has(a)?shareAt(a,e):a.at));
+  return{s,m,f,all};
+ }).filter(x=>x.all.length);
  if(!secs.length)p.append(el('p','empty','Rien pour le moment.'));
- secs.forEach(({s,m,f})=>{
+ secs.forEach(({s,m,f,all})=>{
   const d=el('details','psec');d.open=!closedSecs.has(s.id);d.ontoggle=()=>{d.open?closedSecs.delete(s.id):closedSecs.add(s.id)};
-  d.append(el('summary',null,s.label+' · '+pl(m.length,'partage')+' · '+pl(f.length,'favori')));
-  [['Partages',m],['Favoris',f]].forEach(([t,l])=>{
-   if(!l.length)return;d.append(el('h4','sub2',t+' ('+l.length+')'));
-   const ul=el('ul');l.forEach(x=>ul.append(itemLi(x.s,x.i)));d.append(ul);
-  });
-  p.append(d);
+  d.append(el('summary',null,s.label+' · '+pl(m.size,'partage')+' · '+pl(f.size,'favori')));
+  const ul=el('ul');
+  all.forEach(i=>ul.append(itemLi(s,i,[m.has(i)?(i.by===e?'Partagé':'Repartagé'):'',f.has(i)?'♥ Favori':''].filter(Boolean).join(' · '))));
+  d.append(ul);p.append(d);
  });
 }
 function renderPeople(){
@@ -723,7 +775,7 @@ function openForm(s,item){
 $('#btnAdd').onclick=()=>{const s=cur();if(s)openForm(s)};
 $('#cancelA').onclick=()=>$('#dlgAdd').close();
 $('#fAdd').addEventListener('submit',e=>{
- const s=formSec,vals=Object.fromEntries(Object.entries(picked).filter(([k])=>k[0]!=='_'&&!['id','by','at','likes','reshares','edited'].includes(k)));
+ const s=formSec,vals=Object.fromEntries(Object.entries(picked).filter(([k])=>k[0]!=='_'&&!['id','by','at','likes','reshares','ratings','edited'].includes(k)));
  s.fields.forEach(f=>{if(f.type==='tags'){vals[f.key]=tagEds[f.key].get();return}const v=$('#f_'+f.key).value.trim();vals[f.key]=f.type==='rating'?+v:v});
  const t=vals[s.fields.find(f=>f.role==='title').key];
  if(!editId){
@@ -737,12 +789,56 @@ $('#fAdd').addEventListener('submit',e=>{
   const id=editId;
   run(mutate(s.file,d=>{
    const x=d.items.find(y=>y.id===id&&y.by===me.email);if(!x)return;
-   const keep={id:x.id,by:x.by,at:x.at,edited:new Date().toISOString()};if(x.likes)keep.likes=x.likes;if(x.reshares)keep.reshares=x.reshares;
+   const keep={id:x.id,by:x.by,at:x.at,edited:new Date().toISOString()};if(x.likes)keep.likes=x.likes;if(x.reshares)keep.reshares=x.reshares;if(x.ratings)keep.ratings=x.ratings;
    Object.keys(x).forEach(k=>delete x[k]);Object.assign(x,vals,keep);
   },me.name+' modifie : '+t));
  }else run(mutate(s.file,d=>{d.items.push({...vals,id:crypto.randomUUID(),by:me.email,at:new Date().toISOString()})},me.name+' ajoute : '+t));
 });
 $('#q').oninput=render;$('#dlgCard').addEventListener('close',()=>{$('#cardStage').innerHTML=''});$('#dlgCard').onclick=e=>{if(!e.target.closest('.flip,#cardBar'))$('#dlgCard').close()};$('#qp').oninput=render;$('#pSec').onchange=render;
+
+/* ---------- Invitation par lien (le jeton est dans le fragment # : il n'est jamais envoyé au serveur) ---------- */
+const b64e=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function pwKey(pw,salt){
+ const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function sealInvite(obj,pw){
+ const txt=new TextEncoder().encode(JSON.stringify(obj));
+ if(!pw)return'p.'+b64e(txt);
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await pwKey(pw,salt),txt));
+ return'e.'+b64e(new Uint8Array([...salt,...iv,...ct]));
+}
+async function openInvite(tok,pw){
+ const d=b64d(tok.slice(2));
+ if(tok[0]==='p')return JSON.parse(new TextDecoder().decode(d));
+ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(16,28)},await pwKey(pw,d.slice(0,16)),d.slice(28))));
+}
+async function handleInvite(){
+ const m=location.hash.match(/^#invite=([\w.-]+)$/);if(!m)return;
+ const tok=m[1];history.replaceState(null,'',location.href.split('#')[0]);
+ let d=null;
+ try{
+  if(tok[0]==='p')d=await openInvite(tok);
+  else for(let k=0;k<3&&!d;k++){const pw=prompt(k?'Mot de passe incorrect. Réessayez :':'Mot de passe de l’invitation :');if(pw===null)return;try{d=await openInvite(tok,pw)}catch{}}
+ }catch{}
+ if(!d||!d.owner||!d.repo||!d.token){alert('Invitation illisible ou incorrecte.');return}
+ if(!confirm('Rejoindre « '+d.owner+'/'+d.repo+' » ?'+(cfg.token?'\n\nVotre connexion actuelle sera remplacée.':'')))return;
+ cfg={...cfg,owner:d.owner,repo:d.repo,dir:d.dir||'',branch:d.branch||'main',token:d.token,tmdb:d.tmdb||cfg.tmdb||''};
+ lsSet('cfg',cfg);
+}
+$('#invGen').onclick=async()=>{
+ const g=id=>$(id).value.trim(),msg=$('#invMsg');
+ const d={v:1,owner:g('#sOwner'),repo:g('#sRepo'),dir:g('#sDir').replace(/^\/|\/$/g,''),branch:g('#sBranch'),token:g('#sToken'),tmdb:g('#sTmdb')};
+ if(!d.owner||!d.repo||!d.token){msg.textContent='Renseignez d’abord le dépôt et le token GitHub ci-dessus.';return}
+ try{
+  const pw=$('#invPw').value,link=location.href.split('#')[0]+'#invite='+await sealInvite(d,pw);
+  $('#invOut').value=link;$('#invOut').hidden=false;$('#invCopy').hidden=false;
+  msg.textContent=pw?'Lien chiffré : transmettez le mot de passe par un autre canal.':'Lien non chiffré : quiconque l’obtient accède aux données.';
+ }catch(e){msg.textContent=e.message}
+};
+$('#invCopy').onclick=async()=>{const o=$('#invOut');try{await navigator.clipboard.writeText(o.value);$('#invMsg').textContent='Lien copié.'}catch{o.select();$('#invMsg').textContent='Lien sélectionné : copiez-le manuellement.'}};
 
 /* ---------- Repartage : commentaire modifiable, retrait avec confirmation ---------- */
 $('#rsCancel').onclick=()=>$('#dlgReshare').close();
@@ -770,6 +866,7 @@ $('#fProfile').addEventListener('submit',()=>{
 const mods=await Promise.allSettled(IDS.map(id=>import('./sections/'+id+'.js')));
 SEC=mods.filter(m=>m.status==='fulfilled').map(m=>m.value.default);
 const bad=IDS.filter((_,k)=>mods[k].status==='rejected');
+await handleInvite();
 section=SEC[0]?.id||'';parseHash();
 SEC.forEach(s=>{const o=el('option',null,s.label);o.value=s.id;$('#pSec').append(o)});render();
 if(bad.length)status('Module introuvable ou invalide : '+bad.join(', '),true);
