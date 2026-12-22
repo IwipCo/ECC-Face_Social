@@ -153,6 +153,9 @@ li.empty{grid-column:1/-1}
 .rcoms{margin-top:.5rem}.rcom{margin:.3rem 0;padding-left:.7rem;border-left:3px solid var(--accent)}.rcom a{color:inherit;font-weight:600}
 .pinfo{margin:1rem 0;display:grid;gap:.4rem;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:.8rem 1rem}
 .irow{display:grid;grid-template-columns:7rem 1fr;gap:.6rem;align-items:baseline}.irow b{color:var(--muted);font-weight:600}.muted{color:var(--muted)}
+.ctags{display:flex;flex-wrap:wrap;gap:.25rem;margin-bottom:.35rem}
+.cap .ctag{background:rgba(255,255,255,.22);border-radius:999px;padding:0 .5rem;font-size:.7rem;color:#fff;opacity:1}
+.tagpick .help{margin:.5rem 0 .1rem}
 .evt{display:block;width:100%;text-align:left;background:var(--accent);color:var(--on-accent);border:0;border-radius:4px;padding:.1rem .3rem;margin-top:2px;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
@@ -165,6 +168,7 @@ li.empty{grid-column:1/-1}
  <nav id="menu" aria-label="Rubriques"></nav>
  <section id="home">
   <div class="bar"><input id="q" type="search" placeholder="Rechercher" aria-label="Rechercher"><span id="modes" role="group" aria-label="Affichage"></span><button class="primary" id="btnAdd">Ajouter</button></div>
+  <div id="tagFilter" class="chips"></div>
   <ul id="list"></ul>
   <div id="alt" hidden></div>
  </section>
@@ -225,10 +229,9 @@ li.empty{grid-column:1/-1}
   <label for="pName">Nom affiché</label><input id="pName" required maxlength="40">
   <label for="pCity">Ville</label><input id="pCity" maxlength="60">
   <label for="pBio">Description</label><textarea id="pBio" rows="3" maxlength="300" placeholder="Vos goûts, ce que vous aimez partager"></textarea>
-  <label for="pTagIn">Activités</label>
-  <div class="tagbox"><span id="pTags"></span><input id="pTagIn" list="tagList" maxlength="30" placeholder="Ajouter : tennis, jardinage…"></div>
-  <datalist id="tagList"></datalist>
-  <p class="help">Entrée ou virgule pour ajouter. Les activités permettent de vous trouver dans l’Annuaire.</p>
+  <label>Activités</label>
+  <div id="pTagBox"></div>
+  <p class="help">Touchez une activité existante pour la réutiliser, ou tapez-en une nouvelle (Entrée ou virgule). Elles permettent de vous trouver dans l’Annuaire.</p>
   <p class="help">E-mail : <span id="pMail"></span> (modifiable dans Réglages)</p>
   <div class="actions"><button type="button" class="ghost" id="cancelP">Annuler</button><button class="primary" value="ok">Enregistrer</button></div>
  </form>
@@ -301,6 +304,7 @@ function defaultBody(s,i){
  const rf=F('rating');
  if(rf&&i[rf.key]>0){const n=+i[rf.key],st=el('span','stars','★'.repeat(n)+'☆'.repeat(5-n));st.setAttribute('aria-label',n+' sur 5');top.append(st)}
  b.append(top);
+ const tg=tagsOf(s,i);if(tg.length){const c=el('div','chips');tg.forEach(t=>c.append(chip(t,()=>pickTag(s,t))));b.append(c)}
  const ln=s.fields.filter(f=>f.role==='line'&&i[f.key]).map(f=>f.type==='date'?fmtDate(i[f.key]):i[f.key]).join(', ');
  if(ln)b.append(el('p','sub',ln));
  const nf=F('note');if(nf&&i[nf.key])b.append(el('p','note',i[nf.key]));
@@ -310,13 +314,14 @@ function defaultBody(s,i){
 function defaultCard(s,i){
  const c=el('div','cface'),im=s.image&&i[s.image],cap=el('div','cap');
  if(im)c.append(thumb(im,'cimg'));else c.classList.add('noimg');
- cap.append(el('strong',null,titleOf(s,i)));
+ cap.append(tagsEl(s,i),el('strong',null,titleOf(s,i)));
  const f=s.fields.find(f=>f.role==='line'&&i[f.key]&&f.type!=='date');if(f)cap.append(el('span',null,i[f.key]));
  c.append(cap);return c;
 }
 function backFace(o){
  const b=el('div','bk');b.append(el('h3','t',o.title||''));
  if(o.meta)b.append(el('p','sub',o.meta));
+ if((o.tags||[]).length){const c=el('div','chips');o.tags.forEach(t=>c.append(chip(t)));b.append(c)}
  (o.rows||[]).filter(r=>r[1]).forEach(([k,v])=>{const p=el('p','row2');p.append(el('b',null,k+' : '),document.createTextNode(v));b.append(p)});
  if(o.text)b.append(el('p','note',o.text));
  if(o.extra)b.append(o.extra);
@@ -327,7 +332,7 @@ function backFace(o){
 }
 function defaultBack(s,i){
  const L=s.fields.find(f=>f.role==='link');
- return backFace({title:titleOf(s,i),rows:s.fields.filter(f=>!['title','link','rating','note'].includes(f.role)).map(f=>[f.label,f.type==='date'&&i[f.key]?fmtDate(i[f.key]):i[f.key]]),links:L?[[L.label,i[L.key]]]:[]});
+ return backFace({title:titleOf(s,i),tags:tagsOf(s,i),rows:s.fields.filter(f=>!['title','link','rating','note','tags'].includes(f.role)).map(f=>[f.label,f.type==='date'&&i[f.key]?fmtDate(i[f.key]):i[f.key]]),links:L?[[L.label,i[L.key]]]:[]});
 }
 function personal(s,i){
  const d=el('div','perso'),F=r=>s.fields.find(f=>f.role===r),rf=F('rating'),nf=F('note');
@@ -347,7 +352,7 @@ const jsonp=u=>new Promise((ok,ko)=>{
  x.src=u+(u.includes('?')?'&':'?')+'output=jsonp&callback='+cb;document.head.append(x);
 });
 const H={el,safeUrl,fmtDate,backFace,jsonp,loadScript,loadCss,get cfg(){return cfg},dark:matchMedia('(prefers-color-scheme: dark)').matches};
-const hFor=s=>Object.assign(Object.create(H),{open:i=>openCard(s,i),favBtn:(i,c)=>favBtn(s,i,c),shareBtn:(i,c)=>shareBtn(s,i,c)});
+const hFor=s=>Object.assign(Object.create(H),{open:i=>openCard(s,i),favBtn:(i,c)=>favBtn(s,i,c),shareBtn:(i,c)=>shareBtn(s,i,c),tags:i=>tagsOf(s,i),tagsEl:i=>tagsEl(s,i)});
 function openCard(s,i,keep){
  if(s.noCard)return;
  const h=hFor(s),dlg=$('#dlgCard'),st=$('#cardStage'),bar=$('#cardBar');
@@ -381,7 +386,7 @@ const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||
 const profOf=e=>e===me.email?{...(users()[e]||{}),...prof()}:(users()[e]||{});
 const tagStats=()=>{
  const m=new Map();
- new Set([...Object.keys(users()),me.email].filter(Boolean)).forEach(e=>(profOf(e).activities||[]).forEach(t=>{const k=norm(t),o=m.get(k)||{label:t,n:0};o.n++;m.set(k,o)}));
+ new Set([...Object.keys(users()),me.email].filter(Boolean)).forEach(e=>(profOf(e).activities||[]).forEach(t=>{const k=tn(t),o=m.get(k)||{label:t,n:0};o.n++;m.set(k,o)}));
  return[...m.values()].sort((a,b)=>b.n-a.n||a.label.localeCompare(b.label));
 };
 function chip(t,fn){const b=el(fn?'button':'span','chip',t);if(fn){b.type='button';b.onclick=fn}return b}
@@ -411,6 +416,44 @@ const ICONS={
 const icon=n=>{const sp=el('span','ico');if(ICONS[n])sp.innerHTML=svg(ICONS[n]);else sp.textContent=n||'•';return sp};
 /* Partage = auteur d'origine (by) + repartages (reshares). Les favoris (likes) sont distincts. */
 const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const tn=t=>norm(t)||String(t).trim().toLowerCase(); // identité d'un tag ("*" et "**" restent distincts)
+const tagField=s=>s.fields.find(f=>f.type==='tags');
+const toTags=v=>Array.isArray(v)?v:String(v||'').split(/[;,]/).map(x=>x.trim()).filter(Boolean);
+const tagsOf=(s,i)=>{const f=tagField(s);return f?toTags(i[f.key]):[]};
+const tagSel={};
+const tagOk=(s,i)=>{const sel=tagSel[s.id];return!sel||!sel.size||[...sel].every(k=>tagsOf(s,i).some(t=>tn(t)===k))};
+function sectionTags(s){
+ const f=tagField(s),m=new Map();if(!f)return[];
+ (f.suggest||[]).forEach(t=>m.set(tn(t),{label:t,n:0}));
+ itemsOf(s).forEach(i=>tagsOf(s,i).forEach(t=>{const k=tn(t),o=m.get(k)||{label:t,n:0};o.n++;m.set(k,o)}));
+ return[...m.values()].sort((a,b)=>b.n-a.n||a.label.localeCompare(b.label));
+}
+function tagsEl(s,i){const d=el('div','ctags');tagsOf(s,i).slice(0,4).forEach(t=>d.append(el('span','ctag',t)));return d}
+function pickTag(s,t){
+ const k=tn(t),c=tagSel[s.id];tagSel[s.id]=c&&c.size===1&&c.has(k)?new Set():new Set([k]);
+ if(view.name==='home'&&section===s.id)render();else{section=s.id;location.hash='#/r/'+s.id}
+}
+// Éditeur de tags : réutiliser un tag existant (suggestions cliquables) ou en créer un nouveau
+function tagEditor(all,max){
+ let tags=[];
+ const root=el('div','tagpick'),box=el('div','tagbox'),list=el('span'),inp=el('input'),cap=el('p','help','Existants, touchez pour réutiliser :'),sug=el('div','chips');
+ inp.maxLength=30;inp.placeholder='Nouveau…';box.append(list,inp);root.append(box,cap,sug);
+ const add=raw=>{
+  const t=raw.trim().replace(/\s+/g,' ').slice(0,30);if(!t||tags.length>=max)return;
+  const c=all.find(x=>tn(x.label)===tn(t))?.label||t;
+  if(!tags.some(x=>tn(x)===tn(c)))tags.push(c);draw();
+ };
+ function draw(){
+  list.innerHTML='';sug.innerHTML='';
+  tags.forEach((t,k)=>{const c=chip(t),x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','Retirer '+t);x.onclick=()=>{tags.splice(k,1);draw()};c.append(x);list.append(c)});
+  const av=all.filter(x=>!tags.some(t=>tn(t)===tn(x.label))).slice(0,30);
+  cap.hidden=!av.length;
+  av.forEach(x=>sug.append(chip(x.n?x.label+' ('+x.n+')':x.label,()=>add(x.label))));
+ }
+ inp.onkeydown=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();add(inp.value);inp.value=''}};
+ draw();
+ return{el:root,get:()=>{add(inp.value);inp.value='';return[...tags]},set:a=>{tags=[...a];draw()}};
+}
 const sharersOf=i=>[{by:i.by,at:i.at},...(i.reshares||[])];
 const isSharer=(i,e)=>sharersOf(i).some(x=>x.by===e);
 const shareAt=(i,e)=>sharersOf(i).find(x=>x.by===e)?.at||i.at;
@@ -504,12 +547,17 @@ function renderTop(){
 }
 const modesOf=s=>['Liste',...(s.image||s.card?['Cartes']:[]),...Object.keys(s.views||{})];
 function renderHome(){
- const s=cur(),ul=$('#list'),alt=$('#alt'),mb=$('#modes');ul.innerHTML='';mb.innerHTML='';if(!s)return;
+ const s=cur(),ul=$('#list'),alt=$('#alt'),mb=$('#modes');ul.innerHTML='';mb.innerHTML='';$('#tagFilter').innerHTML='';if(!s)return;
  const modes=modesOf(s),saved=ls('mode_'+s.id),mode=modes.includes(saved)?saved:modes[0];
  if(modes.length>1)modes.forEach(m=>{const b=el('button',null,m);b.setAttribute('aria-pressed',m===mode);b.onclick=()=>{lsSet('mode_'+s.id,m);render()};mb.append(b)});
  ul.hidden=mode!=='Liste';alt.hidden=mode==='Liste';
+ const ts=sectionTags(s).filter(x=>x.n>0),sel0=tagSel[s.id]||new Set();
+ ts.forEach(x=>{
+  const k=tn(x.label),b=chip(x.label+' ('+x.n+')',()=>{const c=tagSel[s.id]=new Set(sel0);c.has(k)?c.delete(k):c.add(k);render()});
+  b.setAttribute('aria-pressed',sel0.has(k));$('#tagFilter').append(b);
+ });
  const q=$('#q').value.trim().toLowerCase();
- const items=itemsOf(s).filter(i=>!q||(s.fields.map(f=>i[f.key]).join(' ')+' '+sharersOf(i).map(x=>nameOf(x.by)).join(' ')).toLowerCase().includes(q)).sort(s.sort||((a,b)=>lastAt(b).localeCompare(lastAt(a))));
+ const items=itemsOf(s).filter(i=>!q||(s.fields.map(f=>i[f.key]).join(' ')+' '+sharersOf(i).map(x=>nameOf(x.by)).join(' ')).toLowerCase().includes(q)).filter(i=>tagOk(s,i)).sort(s.sort||((a,b)=>lastAt(b).localeCompare(lastAt(a))));
  const reset=()=>{alt._cleanup?.();alt._cleanup=null;alt.innerHTML='';alt.dataset.sig=''};
  if(mode==='Liste'){
   reset();
@@ -626,10 +674,10 @@ $('#fSettings').addEventListener('submit',()=>{
  lsSet('me',me);lsSet('cfg',cfg);
  run((async()=>{await mutate(USERS,d=>{d.users[me.email]=prof()},'Profil de '+me.name);await refresh(true)})());
 });
-let formSec=null,editId=null;
+let formSec=null,editId=null,tagEds={};
 function openForm(s,item){
  if(!configured()){openSettings();return}
- formSec=s;editId=item?item.id:null;picked=item?{...item}:{};
+ formSec=s;editId=item?item.id:null;picked=item?{...item}:{};tagEds={};
  $('#addTitle').textContent=item?'Modifier : '+titleOf(s,item):'Ajouter dans '+s.label;
  const box=$('#addFields');box.innerHTML='';
  if(s.search){
@@ -638,7 +686,7 @@ function openForm(s,item){
   const choose=async x=>{
    st.textContent='Récupération des infos…';
    try{picked=s.pick?await s.pick(x,hFor(s)):x;
-    s.fields.forEach(f=>{const e=$('#f_'+f.key);if(e&&picked[f.key]!=null&&f.type!=='rating')e.value=picked[f.key]});
+    s.fields.forEach(f=>{if(picked[f.key]==null)return;if(f.type==='tags'){tagEds[f.key]?.set(toTags(picked[f.key]));return}const e=$('#f_'+f.key);if(e&&f.type!=='rating')e.value=picked[f.key]});
     st.textContent='✓ Infos récupérées, vérifiez puis enregistrez.';res.innerHTML=''}catch(e){st.textContent=e.message}
   };
   const doSearch=async()=>{
@@ -657,6 +705,7 @@ function openForm(s,item){
   w.append(qi,go);box.append(lb,w,st,res);
  }
  s.fields.forEach(f=>{
+  if(f.type==='tags'){const te=tagEditor(sectionTags(s),f.max||8);tagEds[f.key]=te;if(item)te.set(toTags(item[f.key]));box.append(el('label',null,f.label),te.el);return}
   const id='f_'+f.key,l=el('label',null,f.label);l.htmlFor=id;
   let i;
   if(f.type==='textarea'){i=el('textarea');i.rows=3;i.maxLength=600}
@@ -675,7 +724,7 @@ $('#btnAdd').onclick=()=>{const s=cur();if(s)openForm(s)};
 $('#cancelA').onclick=()=>$('#dlgAdd').close();
 $('#fAdd').addEventListener('submit',e=>{
  const s=formSec,vals=Object.fromEntries(Object.entries(picked).filter(([k])=>k[0]!=='_'&&!['id','by','at','likes','reshares','edited'].includes(k)));
- s.fields.forEach(f=>{const v=$('#f_'+f.key).value.trim();vals[f.key]=f.type==='rating'?+v:v});
+ s.fields.forEach(f=>{if(f.type==='tags'){vals[f.key]=tagEds[f.key].get();return}const v=$('#f_'+f.key).value.trim();vals[f.key]=f.type==='rating'?+v:v});
  const t=vals[s.fields.find(f=>f.role==='title').key];
  if(!editId){
   const k=norm(t),dup=itemsOf(s).find(x=>norm(titleOf(s,x))===k);
@@ -704,28 +753,15 @@ $('#rsRemove').onclick=()=>{
 $('#fReshare').addEventListener('submit',()=>{const c=rsCtx;reshare(c.s,c.i,$('#rsNote').value.trim()).then(c.after)});
 
 /* ---------- Profil (infos + activités) ---------- */
-let ptags=[];
-function drawTags(){
- const box=$('#pTags');box.innerHTML='';
- ptags.forEach((t,k)=>{const c=chip(t),x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','Retirer '+t);x.onclick=()=>{ptags.splice(k,1);drawTags()};c.append(x);box.append(c)});
-}
-function addTag(raw){
- const t=raw.trim().replace(/\s+/g,' ').slice(0,30);if(!t||ptags.length>=20)return;
- const canon=tagStats().find(x=>norm(x.label)===norm(t))?.label||t;
- if(!ptags.some(x=>norm(x)===norm(canon)))ptags.push(canon);
- drawTags();
-}
+let pe=null;
 function openProfile(){
  $('#pName').value=me.name;$('#pCity').value=me.city||'';$('#pBio').value=me.bio||'';$('#pMail').textContent=me.email;
- ptags=[...(me.activities||[])];drawTags();$('#pTagIn').value='';
- const dl=$('#tagList');dl.innerHTML='';tagStats().forEach(x=>{const o=el('option');o.value=x.label;dl.append(o)});
+ pe=tagEditor(tagStats(),20);pe.set(me.activities||[]);$('#pTagBox').replaceChildren(pe.el);
  $('#dlgProfile').showModal();
 }
-$('#pTagIn').onkeydown=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();addTag(e.target.value);e.target.value=''}};
 $('#cancelP').onclick=()=>$('#dlgProfile').close();
 $('#fProfile').addEventListener('submit',()=>{
- addTag($('#pTagIn').value);
- me={...me,name:$('#pName').value.trim(),city:$('#pCity').value.trim(),bio:$('#pBio').value.trim(),activities:[...ptags]};
+ me={...me,name:$('#pName').value.trim(),city:$('#pCity').value.trim(),bio:$('#pBio').value.trim(),activities:pe.get()};
  lsSet('me',me);render();
  run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},'Profil de '+me.name));
 });
