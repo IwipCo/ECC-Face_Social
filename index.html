@@ -768,7 +768,7 @@ function setAffinity(v){
 }
 async function renderAffinity(){
  const box=$('#affinity');
- if(!affMod){box.textContent='Chargement…';try{affMod=await import('./affinity.js')}catch(e){box.textContent='Module affinity.js introuvable.';return}}
+ if(!affMod){box.textContent='Chargement…';try{affMod=await import('./sections/affinity.js')}catch(e){box.textContent='Module affinity.js introuvable.';return}}
  if(view.name!=='affinity')return;
  affMod.render(box,{SEC,me,el,chip,ICONS,itemsOf,tagsOf,tn,isSharer,ratingsMap,sharersOf,nameOf,profOf,profileHref,avatarSrc,avatarEl,titleOf,
   users,openCard,setAffinity,affinityPeers:()=>Object.entries(users()).filter(([e,u])=>u.affinity&&e!==me.email).map(([e])=>e)});
