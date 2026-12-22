@@ -5,7 +5,7 @@ export default {
   fields: [
     { key: 'title', label: 'Titre', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Auteur ou autrice', type: 'text', role: 'line' },
-    { key: 'kind', label: 'Type', type: 'select', options: ['Roman', 'BD', 'Manga', 'Essai', 'Jeunesse'], role: 'line' },
+    { key: 'kind', label: 'Type et genres', type: 'tags', role: 'tags', suggest: ['Roman', 'BD', 'Manga', 'Essai', 'Jeunesse', 'Policier', 'Science-fiction'] },
     { key: 'year', label: 'Première parution', type: 'text', role: 'line' },
     { key: 'link', label: 'Lien', type: 'url', role: 'link' },
     { key: 'rating', label: 'Ma note', type: 'rating', role: 'rating' },
@@ -25,7 +25,7 @@ export default {
     const sj = d.subject || [], low = sj.join(' ').toLowerCase();
     return {
       title: d.title, sub: (d.author_name || []).slice(0, 2).join(', '),
-      kind: /manga/.test(low) ? 'Manga' : /comic|bande dessin|graphic novel/.test(low) ? 'BD' : '',
+      kind: [/manga/.test(low) ? 'Manga' : /comic|bande dessin|graphic novel/.test(low) ? 'BD' : ''].filter(Boolean),
       year: d.first_publish_year ? String(d.first_publish_year) : '', link: OL + d.key,
       cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : '',
       summary: summary.slice(0, 800), subjects: sj.slice(0, 6).join(', '),
@@ -33,7 +33,7 @@ export default {
     };
   },
   back: (i, h) => h.backFace({
-    title: i.title, meta: [i.kind, i.year].filter(Boolean).join(' · '),
+    title: i.title, tags: h.tags(i), meta: i.year,
     rows: [['Auteur', i.sub], ['Éditeur', i.publisher], ['Pages', i.pages], ['Thèmes', i.subjects]],
     text: i.summary, links: [['Fiche Open Library', i.link]], foot: 'Données : Open Library (openlibrary.org).'
   })
