@@ -5,6 +5,7 @@ export default {
   id: 'events', icon: 'calendar', noCard: true, label: 'Événements', file: 'events.json',
   fields: [
     { key: 'title', label: 'Événement', type: 'text', role: 'title', required: true },
+    { key: 'kind', label: 'Catégorie', type: 'tags', role: 'tags', suggest: ['Concert', 'Expo', 'Sport', 'Festival', 'Théâtre', 'Soirée', 'Atelier', 'Conférence'] },
     { key: 'date', label: 'Date', type: 'date', role: 'line', required: true },
     { key: 'place', label: 'Lieu', type: 'text', role: 'line' },
     { key: 'sub', label: 'Organisateur', type: 'text', role: 'line' },
@@ -37,7 +38,7 @@ export default {
         const cur = items.find(i => i.id === sel);
         if (cur) {
           const pn = h.el('div', 'evdet');
-          pn.append(h.backFace({ title: cur.title, meta: cur.date && h.fmtDate(cur.date), rows: [['Lieu', cur.place], ['Organisateur', cur.sub]], text: cur.note, links: [['Billetterie ou infos', cur.link]] }));
+          pn.append(h.backFace({ title: cur.title, tags: h.tags(cur), meta: cur.date && h.fmtDate(cur.date), rows: [['Lieu', cur.place], ['Organisateur', cur.sub]], text: cur.note, links: [['Billetterie ou infos', cur.link]] }));
           box.append(pn);
         }
       };
