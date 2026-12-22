@@ -1,8 +1,8 @@
 // Événements : liste (prochains d'abord) et calendrier mensuel
-let ym = null;
+let ym = null, sel = null;
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 export default {
-  id: 'events', icon: 'calendar', label: 'Événements', file: 'events.json',
+  id: 'events', icon: 'calendar', noCard: true, label: 'Événements', file: 'events.json',
   fields: [
     { key: 'title', label: 'Événement', type: 'text', role: 'title', required: true },
     { key: 'date', label: 'Date', type: 'date', role: 'line', required: true },
@@ -30,10 +30,16 @@ export default {
           const d = new Date(start); d.setDate(start.getDate() + k);
           const key = iso(d), c = h.el('div', 'cald' + (d.getMonth() !== ym.m ? ' other' : '') + (key === today ? ' today' : ''));
           c.append(h.el('b', null, d.getDate()));
-          items.filter(i => i.date === key).forEach(i => { const r = h.el('div', 'evrow'), b = h.el('button', 'evt', i.title); b.onclick = () => h.open(i); r.append(b, h.favBtn(i, true), h.shareBtn(i, true)); c.append(r); });
+          items.filter(i => i.date === key).forEach(i => { const r = h.el('div', 'evrow'), b = h.el('button', 'evt', i.title); b.onclick = () => { sel = i.id; draw(); }; r.append(b, h.favBtn(i, true), h.shareBtn(i, true)); c.append(r); });
           g.append(c);
         }
         box.append(head, g);
+        const cur = items.find(i => i.id === sel);
+        if (cur) {
+          const pn = h.el('div', 'evdet');
+          pn.append(h.backFace({ title: cur.title, meta: cur.date && h.fmtDate(cur.date), rows: [['Lieu', cur.place], ['Organisateur', cur.sub]], text: cur.note, links: [['Billetterie ou infos', cur.link]] }));
+          box.append(pn);
+        }
       };
       draw();
     }
