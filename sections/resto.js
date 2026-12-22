@@ -4,7 +4,7 @@ const LC = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css
 const LJ = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
 let last = null; // position de la carte conservée entre deux rafraîchissements
 export default {
-  id: 'resto', label: 'Restaurants', file: 'resto.json',
+  id: 'resto', icon: 'utensils', label: 'Restaurants', file: 'resto.json',
   fields: [
     { key: 'title', label: 'Nom', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Type de cuisine', type: 'text', role: 'line' },
@@ -47,7 +47,7 @@ export default {
       pts.forEach(i => {
         const c = L.circleMarker([i.lat, i.lon], { radius: 9, color: '#fff', weight: 2, fillColor: '#d81b60', fillOpacity: .95 }).addTo(map);
         const p = h.el('div'), b = h.el('button', 'linkbtn', i.title);
-        b.onclick = () => h.open(i); p.append(b, h.el('div', null, i.sub || ''), h.favBtn(i));
+        b.onclick = () => h.open(i); p.append(b, h.el('div', null, i.sub || ''), h.favBtn(i), h.shareBtn(i));
         c.bindPopup(p); g.push([i.lat, i.lon]);
       });
       if (last) map.setView(last.c, last.z);
