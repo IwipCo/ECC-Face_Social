@@ -159,6 +159,20 @@ li.empty{grid-column:1/-1}
 .rline{display:flex;flex-wrap:wrap;gap:.3rem 1rem;align-items:center;margin-top:.5rem;font-size:.9rem;color:var(--muted)}
 .rate button{background:none;border:0;padding:0 .05rem;color:var(--accent);font-size:1.15rem;cursor:pointer}
 .cap .crate{font-size:.75rem;opacity:1;font-weight:600;margin-top:.15rem}
+.aff svg{display:block;width:100%;max-width:46rem;margin:.5rem auto;overflow:visible}
+.aff .ring{fill:none;stroke:var(--line);stroke-dasharray:4 5}
+.aff .spoke{stroke:var(--line)}
+.aff svg text{fill:var(--muted);font:600 12px var(--font)}
+.aff .bub{cursor:pointer;outline:none}
+.aff .bub circle.b{fill:var(--accent);stroke:var(--surface);stroke-width:3}
+.aff .bub.on circle.b,.aff .bub:focus-visible circle.b{stroke:var(--ink);stroke-width:4}
+.aff .bub text{fill:var(--on-accent);font-size:16px;font-weight:800;text-anchor:middle;pointer-events:none}
+.aff .bub text.nm{fill:var(--ink);font-size:11px;font-weight:600}
+.aff .me circle{fill:var(--ink)}.aff .me text{fill:var(--bg);font-size:13px;font-weight:800}
+.arow{display:grid;grid-template-columns:auto 1fr 3.2rem;gap:.7rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--line);cursor:pointer;list-style:none}
+.abar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:.2rem}.abar>i{display:block;height:100%;background:var(--accent)}
+.irow .abar{margin:0}
+dialog label.chk{display:flex;gap:.6rem;align-items:center}dialog .chk input{width:auto}
 .evt{display:block;width:100%;text-align:left;background:var(--accent);color:var(--on-accent);border:0;border-radius:4px;padding:.1rem .3rem;margin-top:2px;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
@@ -182,6 +196,7 @@ li.empty{grid-column:1/-1}
   <ul id="peopleList"></ul>
  </section>
  <section id="profile" hidden></section>
+ <section id="affinity" hidden></section>
 </main>
 
 <dialog id="dlgSettings">
@@ -203,6 +218,10 @@ li.empty{grid-column:1/-1}
   <fieldset><legend>Services (facultatif)</legend>
    <label for="sTmdb">Clé API TMDB (films et séries)</label><input id="sTmdb" type="password" autocomplete="off">
    <p class="help">Gratuite pour un usage non commercial : themoviedb.org, Paramètres, API. Collez le jeton d’accès en lecture ou la clé v3.</p>
+  </fieldset>
+  <fieldset><legend>Affinités</legend>
+   <label class="chk"><input type="checkbox" id="sAff"> Participer aux affinités</label>
+   <p class="help">Désactivé par défaut. Activé, vous apparaissez dans la vue Affinités des autres participants et vous voyez la leur. Les scores ne sont jamais montrés aux personnes qui n’ont pas activé l’option.</p>
   </fieldset>
   <fieldset><legend>Inviter quelqu’un</legend>
    <p class="help">Le lien contient l’accès au dépôt de données (token GitHub) et la clé TMDB : quiconque l’a peut modifier ou effacer les données. Envoyez-le par un canal privé.</p>
@@ -257,7 +276,7 @@ const $=s=>document.querySelector(s);
 const ls=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let cfg={owner:'',repo:'',dir:'data',branch:'main',token:'',tmdb:'',...(ls('cfg')||{})};
-let me={email:'',name:'',bio:'',city:'',avatar:'',activities:[],...(ls('me')||{})};
+let me={email:'',name:'',bio:'',city:'',avatar:'',activities:[],affinity:false,...(ls('me')||{})};
 let SEC=[],section='',store={},busy=false,view={name:'home'},picked={};
 const cur=()=>SEC.find(s=>s.id===section);
 
@@ -389,7 +408,7 @@ const allItems=()=>SEC.flatMap(s=>itemsOf(s).map(i=>({s,i})));
 const titleOf=(s,i)=>i[s.fields.find(f=>f.role==='title').key];
 const textOf=x=>(x.s.label+' '+x.s.fields.map(f=>x.i[f.key]).join(' ')).toLowerCase();
 const pl=(n,w)=>n+' '+w+(n>1?'s':'');
-const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||'',activities:me.activities||[]});
+const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||'',activities:me.activities||[],affinity:!!me.affinity});
 const profOf=e=>e===me.email?{...(users()[e]||{}),...prof()}:(users()[e]||{});
 const tagStats=()=>{
  const m=new Map();
@@ -417,6 +436,7 @@ const ICONS={
  book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
  utensils:'<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
  calendar:'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+ target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
  repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'
 };
@@ -590,6 +610,8 @@ function renderTop(){
   if(view.name==='home'&&s.id===section)a.setAttribute('aria-current','page');
   n.append(a);
  });
+ const af=el('a');af.href='#/affinites';af.setAttribute('aria-label','Affinités');af.append(icon('target'),el('span','lbl','Affinités'));
+ if(view.name==='affinity')af.setAttribute('aria-current','page');n.append(af);
  const pf=el('a','last');pf.href='#/profils';pf.setAttribute('aria-label','Rechercher un profil');
  pf.append(icon('search'),el('span','lbl','Profils'));
  if(view.name==='people')pf.setAttribute('aria-current','page');
@@ -713,29 +735,45 @@ function renderPeople(){
 }
 function render(){
  renderTop();
- ['home','people','profile'].forEach(v=>$('#'+v).hidden=view.name!==v);
- ({home:renderHome,people:renderPeople,profile:renderProfile})[view.name]();
+ ['home','people','profile','affinity'].forEach(v=>$('#'+v).hidden=view.name!==v);
+ ({home:renderHome,people:renderPeople,profile:renderProfile,affinity:renderAffinity})[view.name]();
 }
 function parseHash(){
  const h=location.hash.slice(1),m=h.match(/^\/profil\/(.+)$/),r=h.match(/^\/r\/(\w+)$/);
  if(r&&SEC.some(x=>x.id===r[1]))section=r[1];
- view=m?{name:'profile',email:decodeURIComponent(m[1])}:h==='/profils'?{name:'people'}:{name:'home'};
+ view=m?{name:'profile',email:decodeURIComponent(m[1])}:h==='/profils'?{name:'people'}:h==='/affinites'?{name:'affinity'}:{name:'home'};
 }
 addEventListener('hashchange',()=>{parseHash();render();scrollTo(0,0);refresh(true)});
 
 /* ---------- Formulaires ---------- */
 function openSettings(){
- $('#sEmail').value=me.email;$('#sName').value=me.name;$('#sOwner').value=cfg.owner;$('#sRepo').value=cfg.repo;
+ $('#sEmail').value=me.email;$('#sName').value=me.name;$('#sAff').checked=!!me.affinity;$('#sOwner').value=cfg.owner;$('#sRepo').value=cfg.repo;
  $('#sDir').value=cfg.dir;$('#sBranch').value=cfg.branch;$('#sToken').value=cfg.token;$('#sTmdb').value=cfg.tmdb||'';$('#dlgSettings').showModal();
 }
 $('#btnSettings').onclick=openSettings;
 $('#cancelS').onclick=()=>$('#dlgSettings').close();
 $('#fSettings').addEventListener('submit',()=>{
- me={...me,email:$('#sEmail').value.trim().toLowerCase(),name:$('#sName').value.trim()};
+ me={...me,email:$('#sEmail').value.trim().toLowerCase(),name:$('#sName').value.trim(),affinity:$('#sAff').checked};
  cfg={owner:$('#sOwner').value.trim(),repo:$('#sRepo').value.trim(),dir:$('#sDir').value.trim().replace(/^\/|\/$/g,''),branch:$('#sBranch').value.trim(),token:$('#sToken').value.trim(),tmdb:$('#sTmdb').value.trim()};
  lsSet('me',me);lsSet('cfg',cfg);
  run((async()=>{await mutate(USERS,d=>{d.users[me.email]=prof()},'Profil de '+me.name);await refresh(true)})());
 });
+/* ---------- Affinités (module séparé : affinity.js) ---------- */
+let affMod=null;
+const avatarSrc=e=>{const src=e===me.email?me.avatar:users()[e]?.avatar;return src&&AV.test(src)?src:''};
+function setAffinity(v){
+ if(!configured()){openSettings();return}
+ me.affinity=v;lsSet('me',me);render();
+ run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},'Affinités : '+me.name));
+}
+async function renderAffinity(){
+ const box=$('#affinity');
+ if(!affMod){box.textContent='Chargement…';try{affMod=await import('./affinity.js')}catch(e){box.textContent='Module affinity.js introuvable.';return}}
+ if(view.name!=='affinity')return;
+ affMod.render(box,{SEC,me,el,chip,ICONS,itemsOf,tagsOf,tn,isSharer,ratingsMap,sharersOf,nameOf,profOf,profileHref,avatarSrc,avatarEl,titleOf,
+  users,openCard,setAffinity,affinityPeers:()=>Object.entries(users()).filter(([e,u])=>u.affinity&&e!==me.email).map(([e])=>e)});
+}
+
 let formSec=null,editId=null,tagEds={};
 function openForm(s,item){
  if(!configured()){openSettings();return}
@@ -862,7 +900,7 @@ else if(!configured()){status('Renseignez vos réglages pour commencer.');openSe
 if(configured()){
  await refresh(true);
  const u=users()[me.email];
- if(u){me={...me,name:u.name||me.name,bio:u.bio||'',city:u.city||'',avatar:u.avatar||'',activities:u.activities||[]};lsSet('me',me);render()}
+ if(u){me={...me,name:u.name||me.name,bio:u.bio||'',city:u.city||'',avatar:u.avatar||'',activities:u.activities||[],affinity:!!u.affinity};lsSet('me',me);render()}
  else run(mutate(USERS,d=>{d.users[me.email]=prof()},'Profil de '+me.name));
 }
 setInterval(()=>{if(!document.hidden)refresh(view.name!=='home')},30000);
