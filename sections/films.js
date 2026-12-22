@@ -11,7 +11,7 @@ async function call(h, path, q = {}) {
   return r.json();
 }
 export default {
-  id: 'films', label: 'Films & séries', file: 'films.json', image: 'poster',
+  id: 'films', icon: 'film', label: 'Films & séries', file: 'films.json', image: 'poster',
   fields: [
     { key: 'title', label: 'Titre', type: 'text', role: 'title', required: true },
     { key: 'sub', label: 'Réalisation', type: 'text', role: 'line' },
@@ -48,12 +48,25 @@ export default {
       runtime: tv ? (n ? n + ' saison' + (n > 1 ? 's' : '') : '') : (d.runtime ? Math.floor(d.runtime / 60) + 'h' + String(d.runtime % 60).padStart(2, '0') : '')
     };
   },
-  back: (i, h) => h.backFace({
-    title: i.title,
-    meta: [i.kind, i.date && i.date.slice(0, 4), i.runtime, i.genres].filter(Boolean).join(' · '),
-    rows: [['Réalisation', i.sub], ['Avec', i.cast], ['Note spectateurs', i.vote]],
-    text: i.overview,
-    links: [['▶ Bande-annonce', i.trailer], ['Fiche TMDB', i.link]],
-    foot: 'Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.'
-  })
+  back(i, h) {
+    // Bande-annonce YouTube intégrée (mode confidentialité renforcée) ; le lien reste en secours si l'intégration est refusée
+    const m = (i.trailer || '').match(/[?&]v=([\w-]{11})/);
+    let player = null;
+    if (m) {
+      player = h.el('iframe');
+      player.src = 'https://www.youtube-nocookie.com/embed/' + m[1];
+      player.title = 'Bande-annonce'; player.loading = 'lazy'; player.allowFullscreen = true;
+      player.allow = 'accelerometer; encrypted-media; picture-in-picture; fullscreen';
+      player.referrerPolicy = 'strict-origin-when-cross-origin';
+      player.style.cssText = 'width:100%;aspect-ratio:16/9;border:0;border-radius:8px;margin-top:.8rem';
+    }
+    return h.backFace({
+      title: i.title,
+      meta: [i.kind, i.date && i.date.slice(0, 4), i.runtime, i.genres].filter(Boolean).join(' · '),
+      rows: [['Réalisation', i.sub], ['Avec', i.cast], ['Note spectateurs', i.vote]],
+      text: i.overview, extra: player,
+      links: [['Bande-annonce sur YouTube', i.trailer], ['Fiche TMDB', i.link]],
+      foot: 'Ce produit utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.'
+    });
+  }
 };
