@@ -91,7 +91,7 @@ function layout(P, secs) {
   }
 }
 
-function chart(X, P, secs, pick) {
+function chart(X, P, secs, pick, tip) {
   const svg = S('svg', { viewBox: '0 0 660 660', role: 'img', 'aria-label': 'Carte des affinités : plus une personne est proche du centre, plus vos goûts sont proches' });
   [.75, .5, .25].forEach((v, k) => {
     S('circle', { class: 'ring', cx: CX, cy: CY, r: radius(v) }, svg);
@@ -117,6 +117,8 @@ function chart(X, P, secs, pick) {
     } else S('text', { x: p.x, y: p.y + 6 }, g).textContent = (name[0] || '?').toUpperCase();
     S('text', { class: 'nm', x: p.x, y: p.y + p.br + 13, 'text-anchor': 'middle' }, g).textContent = name.length > 14 ? name.slice(0, 13) + '…' : name;
     g.onclick = () => pick(p.email);
+    g.addEventListener('mouseenter', () => tip.show(p, g)); g.addEventListener('mouseleave', tip.hide);
+    g.addEventListener('focus', () => tip.show(p, g)); g.addEventListener('blur', tip.hide);
     g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(p.email); } };
   });
   return svg;
@@ -128,20 +130,33 @@ function bar(X, label, v) {
   i.style.width = pct(v); b.append(i); r.append(X.el('b', null, label), b); return r;
 }
 
+// Ce qui rapproche deux personnes : goûts (tags) communs, éléments communs, rubriques proches, activités communes
+export function why(X, V, C, labels, e, secList, nt = 4, ni = 3) {
+  const me = X.me.email, tg = new Map(), ids = new Set(secList.map(s => s.id));
+  secList.forEach(s => V[s.id][me].tags.forEach((w, k) => { const o = V[s.id][e].tags.get(k); if (o) tg.set(k, (tg.get(k) || 0) + Math.min(w, o)); }));
+  const items = C[e].common.filter(([s]) => ids.has(s.id)).map(([s, id]) => { const i = X.itemsOf(s).find(x => x.id === id); return i ? { t: X.titleOf(s, i), s: s.label } : null; }).filter(Boolean);
+  const theirs = new Set((X.profOf(e).activities || []).map(X.tn));
+  return {
+    tags: [...tg].sort((a, b) => b[1] - a[1]).slice(0, nt).map(([k]) => labels.get(k) || k),
+    items: items.slice(0, ni), more: Math.max(0, items.length - ni),
+    secs: Object.entries(C[e].per).sort((a, b) => b[1] - a[1]).map(([id, v]) => [X.SEC.find(s => s.id === id)?.label, v]),
+    acts: (X.profOf(me).activities || []).filter(a => theirs.has(X.tn(a)))
+  };
+}
+
 function detail(X, V, C, labels, e) {
-  const c = C[e], me = X.me.email, d = X.el('div', 'pinfo');
+  const c = C[e], d = X.el('div', 'pinfo'), w = why(X, V, C, labels, e, X.SEC, 8, 8);
   const h = X.el('h3', 't'), a = X.el('a', null, X.nameOf(e)); a.href = X.profileHref(e); h.append(a); d.append(h);
   if (c.all != null) d.append(bar(X, 'Affinité', c.all));
   X.SEC.forEach(s => { if (c.per[s.id] != null) d.append(bar(X, s.label, c.per[s.id])); });
-  const tg = new Map();
-  X.SEC.forEach(s => V[s.id][me].tags.forEach((w, k) => { const o = V[s.id][e].tags.get(k); if (o) tg.set(k, (tg.get(k) || 0) + Math.min(w, o)); }));
-  const top = [...tg].sort((x, y) => y[1] - x[1]).slice(0, 8);
-  if (top.length) { const r = X.el('div', 'irow'), ch = X.el('span', 'chips'); top.forEach(([k]) => ch.append(X.chip(labels.get(k) || k))); r.append(X.el('b', null, 'Goûts communs'), ch); d.append(r); }
-  if (c.common.length) {
+  const chips = (label, list) => { const r = X.el('div', 'irow'), ch = X.el('span', 'chips'); list.forEach(t => ch.append(X.chip(t))); r.append(X.el('b', null, label), ch); d.append(r); };
+  if (w.tags.length) chips('Goûts communs', w.tags);
+  if (w.items.length) {
     const r = X.el('div', 'irow'), l = X.el('span');
-    l.textContent = c.common.slice(0, 8).map(([s, id]) => { const i = X.itemsOf(s).find(x => x.id === id); return (i ? X.titleOf(s, i) : '?') + ' (' + s.label + ')'; }).join(' · ');
+    l.textContent = w.items.map(i => i.t + ' (' + i.s + ')').join(' · ') + (w.more ? ' · +' + w.more : '');
     r.append(X.el('b', null, 'En commun'), l); d.append(r);
   }
+  if (w.acts.length) chips('Activités communes', w.acts);
   return d;
 }
 
@@ -155,6 +170,29 @@ function recCard(X, r) {
   const ch = X.el('div', 'chips'); ch.append('Points communs : '); r.common.slice(0, 5).forEach(t => ch.append(X.chip(t))); li.append(ch);
   if (!r.s.noCard) { li.classList.add('click'); li.onclick = () => X.openCard(r.s, r.c); }
   return li;
+}
+
+function tooltip(X, box, V, C, labels, secs) {
+  const el = X.el('div', 'atip'); el.hidden = true; box.append(el);
+  const line = (k, v) => { const d = X.el('div'); d.append(X.el('b', null, k + ' : '), v); return d; };
+  return {
+    hide: () => { el.hidden = true; },
+    show: (p, g) => {
+      const list = mode === 'all' ? secs : secs.filter(s => s.id === mode), w = why(X, V, C, labels, p.email, list);
+      el.replaceChildren(X.el('strong', null, X.nameOf(p.email) + ' · ' + pct(p.score)));
+      if (w.tags.length) el.append(line('Goûts communs', w.tags.join(', ')));
+      if (w.items.length) el.append(line('En commun', w.items.map(i => '« ' + i.t + ' »').join(', ') + (w.more ? ' (+' + w.more + ')' : '')));
+      if (mode === 'all' && w.secs.length > 1) el.append(line('Plus proches en', w.secs.slice(0, 2).map(([l, v]) => l + ' ' + pct(v)).join(', ')));
+      if (w.acts.length) el.append(line('Activités communes', w.acts.join(', ')));
+      if (!w.tags.length && !w.items.length) el.append(X.el('div', null, 'Peu de recoupements directs : proximité due à des goûts voisins.'));
+      el.append(X.el('div', 'muted', 'Cliquez pour le détail'));
+      el.hidden = false;
+      const b = box.getBoundingClientRect(), r = g.getBoundingClientRect(), tw = el.offsetWidth, th = el.offsetHeight;
+      let x = r.left - b.left + r.width / 2 - tw / 2; x = Math.max(0, Math.min(x, b.width - tw));
+      let y = r.top - b.top - th - 8; if (y < 0) y = r.bottom - b.top + 8;
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+    }
+  };
 }
 
 export function render(box, X) {
@@ -183,7 +221,8 @@ export function render(box, X) {
     const lacking = peers.filter(e => score(e) == null);
     if (!peers.length) box.append(X.el('p', 'empty', 'Personne d’autre n’a encore activé les affinités.'));
     layout(P, secs);
-    box.append(chart(X, P, secs, e => { sel = sel === e ? null : e; again(); }));
+    const tip = tooltip(X, box, V, C, labels, secs);
+    box.append(chart(X, P, secs, e => { sel = sel === e ? null : e; again(); }, tip));
     if (sel && C[sel]) box.append(detail(X, V, C, labels, sel));
     if (P.length) {
       const ul = X.el('ul');
