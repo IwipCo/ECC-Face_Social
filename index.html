@@ -152,7 +152,7 @@ li.empty{grid-column:1/-1}
 .evdet{margin-top:1rem;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:1rem}
 .rcoms{margin-top:.5rem}.rcom{margin:.3rem 0;padding-left:.7rem;border-left:3px solid var(--accent)}.rcom a{color:inherit;font-weight:600}
 .pinfo{margin:1rem 0;display:grid;gap:.4rem;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:.8rem 1rem}
-.irow{display:grid;grid-template-columns:7rem 1fr;gap:.6rem;align-items:baseline}.irow b{color:var(--muted);font-weight:600}.muted{color:var(--muted)}
+.irow{display:grid;grid-template-columns:8.5rem 1fr;gap:.6rem;align-items:baseline}.irow b{color:var(--muted);font-weight:600}.muted{color:var(--muted)}
 .ctags{display:flex;flex-wrap:wrap;gap:.25rem;margin-bottom:.35rem}
 .cap .ctag{background:rgba(255,255,255,.22);border-radius:999px;padding:0 .5rem;font-size:.7rem;color:#fff;opacity:1}
 .tagpick .help{margin:.5rem 0 .1rem}
@@ -191,7 +191,7 @@ dialog label.chk{display:flex;gap:.6rem;align-items:center}dialog .chk input{wid
  </section>
  <section id="people" hidden>
   <h2 class="pname">Annuaire</h2>
-  <div class="bar"><input id="qp" type="search" placeholder="Nom, ville, activité, film, resto…" aria-label="Rechercher un profil"><select id="pSec" aria-label="Rubrique"><option value="">Toutes les rubriques</option></select></div>
+  <div class="bar"><input id="qp" type="search" placeholder="Nom, ville, métier, activité, film…" aria-label="Rechercher un profil"><select id="pSec" aria-label="Rubrique"><option value="">Toutes les rubriques</option></select></div>
   <div id="tagCloud" class="chips"></div>
   <ul id="peopleList"></ul>
  </section>
@@ -256,6 +256,8 @@ dialog label.chk{display:flex;gap:.6rem;align-items:center}dialog .chk input{wid
   <h2>Mon profil</h2>
   <label for="pName">Nom affiché</label><input id="pName" required maxlength="40">
   <label for="pCity">Ville</label><input id="pCity" maxlength="60">
+  <label for="pEmployer">Je travaille pour ?</label><input id="pEmployer" maxlength="80" placeholder="Entité, Site pour qui je travaille">
+  <label for="pJob">Métier ou fonction</label><input id="pJob" maxlength="80" placeholder="Ce que vous faites">
   <label for="pBio">Description</label><textarea id="pBio" rows="3" maxlength="300" placeholder="Vos goûts, ce que vous aimez partager"></textarea>
   <label>Activités</label>
   <div id="pTagBox"></div>
@@ -276,7 +278,7 @@ const $=s=>document.querySelector(s);
 const ls=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let cfg={owner:'',repo:'',dir:'data',branch:'main',token:'',tmdb:'',...(ls('cfg')||{})};
-let me={email:'',name:'',bio:'',city:'',avatar:'',activities:[],affinity:false,...(ls('me')||{})};
+let me={email:'',name:'',bio:'',city:'',avatar:'',activities:[],affinity:false,employer:'',job:'',...(ls('me')||{})};
 let SEC=[],section='',store={},busy=false,view={name:'home'},picked={};
 const cur=()=>SEC.find(s=>s.id===section);
 
@@ -408,7 +410,7 @@ const allItems=()=>SEC.flatMap(s=>itemsOf(s).map(i=>({s,i})));
 const titleOf=(s,i)=>i[s.fields.find(f=>f.role==='title').key];
 const textOf=x=>(x.s.label+' '+x.s.fields.map(f=>x.i[f.key]).join(' ')).toLowerCase();
 const pl=(n,w)=>n+' '+w+(n>1?'s':'');
-const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||'',activities:me.activities||[],affinity:!!me.affinity});
+const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||'',activities:me.activities||[],affinity:!!me.affinity,employer:me.employer||'',job:me.job||''});
 const profOf=e=>e===me.email?{...(users()[e]||{}),...prof()}:(users()[e]||{});
 const tagStats=()=>{
  const m=new Map();
@@ -670,6 +672,8 @@ function renderProfile(){
  const mail=el('a',null,e);mail.href='mailto:'+encodeURI(e);
  row('E-mail',mail);
  row('Ville',u.city?el('span',null,u.city):el('span','muted','Non renseignée'));
+ row('Je travaille pour',u.employer?el('span',null,u.employer):el('span','muted','Non renseignée'));
+ row('Métier',u.job?el('span',null,u.job):el('span','muted','Non renseigné'));
  row('Description',u.bio?el('span',null,u.bio):el('span','muted','Non renseignée'));
  const act=el('span','chips');
  if((u.activities||[]).length)u.activities.forEach(t=>act.append(chip(t,()=>{$('#qp').value=t;location.hash='#/profils'})));
@@ -717,7 +721,7 @@ function renderPeople(){
   const sh=sf?P.shares.filter(x=>x.s.id===sf):P.shares;
   if(sf&&!sh.length)return false;
   const acts=P.u.activities||[];
-  const hay=norm([P.name,P.email,P.u.city,P.u.bio,...acts,...sh.map(textOf)].join(' '));
+  const hay=norm([P.name,P.email,P.u.city,P.u.job,P.u.employer,P.u.bio,...acts,...sh.map(textOf)].join(' '));
   P.hit=q.length?sh.find(x=>q.some(w=>norm(textOf(x)).includes(w))):null;
   P.hitAct=q.length?acts.find(a=>q.some(w=>norm(a).includes(w))):null;
   return q.every(w=>hay.includes(w));
@@ -728,7 +732,7 @@ function renderPeople(){
   const li=el('li','item'),h=el('h3','t'),a=el('a',null,P.name);li.classList.add('click');li.onclick=e=>{if(!e.target.closest('a,button'))location.hash=profileHref(P.email)};a.href=profileHref(P.email);h.append(avatarEl(P.email,'sm'),a);li.append(h);
   const by={};P.shares.forEach(x=>by[x.s.label]=(by[x.s.label]||0)+1);
   const acts=Object.entries(by).map(([k,n])=>k+' ('+n+')').join(', ');
-  li.append(el('p','sub',[P.u.city,pl(P.shares.length,'partage')+(acts?' : '+acts:'')].filter(Boolean).join(' · ')));
+  li.append(el('p','sub',[P.u.job,P.u.employer,P.u.city,pl(P.shares.length,'partage')+(acts?' : '+acts:'')].filter(Boolean).join(' · ')));
   if(P.u.bio)li.append(el('p','note',P.u.bio));
   if((P.u.activities||[]).length){const c=el('div','chips');P.u.activities.forEach(t=>c.append(chip(t,()=>{$('#qp').value=t;render()})));li.append(c)}
   if(P.hitAct)li.append(el('p','hit','Activité : '+P.hitAct));
@@ -880,13 +884,13 @@ $('#fReshare').addEventListener('submit',()=>{const c=rsCtx;reshare(c.s,c.i,$('#
 /* ---------- Profil (infos + activités) ---------- */
 let pe=null;
 function openProfile(){
- $('#pName').value=me.name;$('#pCity').value=me.city||'';$('#pBio').value=me.bio||'';$('#pMail').textContent=me.email;
+ $('#pName').value=me.name;$('#pCity').value=me.city||'';$('#pEmployer').value=me.employer||'';$('#pJob').value=me.job||'';$('#pBio').value=me.bio||'';$('#pMail').textContent=me.email;
  pe=tagEditor(tagStats(),20);pe.set(me.activities||[]);$('#pTagBox').replaceChildren(pe.el);
  $('#dlgProfile').showModal();
 }
 $('#cancelP').onclick=()=>$('#dlgProfile').close();
 $('#fProfile').addEventListener('submit',()=>{
- me={...me,name:$('#pName').value.trim(),city:$('#pCity').value.trim(),bio:$('#pBio').value.trim(),activities:pe.get()};
+ me={...me,name:$('#pName').value.trim(),city:$('#pCity').value.trim(),employer:$('#pEmployer').value.trim(),job:$('#pJob').value.trim(),bio:$('#pBio').value.trim(),activities:pe.get()};
  lsSet('me',me);render();
  run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},'Profil de '+me.name));
 });
@@ -903,7 +907,7 @@ else if(!configured()){status('Renseignez vos réglages pour commencer.');openSe
 if(configured()){
  await refresh(true);
  const u=users()[me.email];
- if(u){me={...me,name:u.name||me.name,bio:u.bio||'',city:u.city||'',avatar:u.avatar||'',activities:u.activities||[],affinity:!!u.affinity};lsSet('me',me);render()}
+ if(u){me={...me,name:u.name||me.name,bio:u.bio||'',city:u.city||'',avatar:u.avatar||'',activities:u.activities||[],affinity:!!u.affinity,employer:u.employer||'',job:u.job||''};lsSet('me',me);render()}
  else run(mutate(USERS,d=>{d.users[me.email]=prof()},'Profil de '+me.name));
 }
 setInterval(()=>{if(!document.hidden)refresh(view.name!=='home')},30000);
