@@ -173,11 +173,13 @@ li.empty{grid-column:1/-1}
 .abar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:.2rem}.abar>i{display:block;height:100%;background:var(--accent)}
 .irow .abar{margin:0}
 dialog label.chk{display:flex;gap:.6rem;align-items:center}dialog .chk input{width:auto}
+.banner{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;background:var(--surface);border:1px solid var(--accent);border-radius:10px;padding:.7rem 1rem;margin-bottom:1rem}.banner p{margin:0;flex:1 1 18rem}.banner .ghost{margin:0}
 .evt{display:block;width:100%;text-align:left;background:var(--accent);color:var(--on-accent);border:0;border-radius:4px;padding:.1rem .3rem;margin-top:2px;font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
 <main>
+ <div id="banner" class="banner" role="status" hidden></div>
  <header>
   <div><h1>On partage.</h1><p class="status" id="status" role="status">Chargement…</p></div>
   <div class="hright"><button class="ghost" id="btnSettings">Réglages</button><span id="meSlot"></span></div>
@@ -204,8 +206,8 @@ dialog label.chk{display:flex;gap:.6rem;align-items:center}dialog .chk input{wid
   <h2>Réglages</h2>
   <fieldset><legend>Mon compte</legend>
    <label for="sEmail">E-mail</label><input id="sEmail" type="email" required autocomplete="email">
-   <label for="sName">Nom affiché</label><input id="sName" required maxlength="40">
-   <p class="help">Ville, description, activités et photo se modifient depuis votre profil (le rond en haut à droite).</p>
+   <label for="sName">Nom affiché (seulement si votre e-mail est nouveau)</label><input id="sName" maxlength="40">
+   <p class="help">Si votre e-mail est déjà connu de l’appli, il suffit : votre profil est repris automatiquement. Sinon, indiquez aussi votre nom, puis complétez votre profil. Ville, description, activités et photo se modifient ensuite depuis le rond en haut à droite.</p>
   </fieldset>
   <fieldset><legend>Connexion aux données</legend>
    <div class="row"><div><label for="sOwner">Propriétaire</label><input id="sOwner" required></div>
@@ -253,7 +255,8 @@ dialog label.chk{display:flex;gap:.6rem;align-items:center}dialog .chk input{wid
 
 <dialog id="dlgProfile">
  <form method="dialog" id="fProfile">
-  <h2>Mon profil</h2>
+  <h2 id="profTitle">Mon profil</h2>
+  <p class="help" id="profIntro" hidden>Votre nom est obligatoire. Ville, description, activités… sont facultatifs mais aident les autres à vous retrouver. Vous pourrez tout modifier plus tard depuis votre profil.</p>
   <label for="pName">Nom affiché</label><input id="pName" required maxlength="40">
   <label for="pCity">Ville</label><input id="pCity" maxlength="60">
   <label for="pEmployer">Je travaille pour ?</label><input id="pEmployer" maxlength="80" placeholder="Entité, Site pour qui je travaille">
@@ -278,8 +281,8 @@ const $=s=>document.querySelector(s);
 const ls=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let cfg={owner:'',repo:'',dir:'data',branch:'main',token:'',tmdb:'',...(ls('cfg')||{})};
-let me={email:'',name:'',bio:'',city:'',avatar:'',activities:[],affinity:false,employer:'',job:'',...(ls('me')||{})};
-let SEC=[],section='',store={},busy=false,view={name:'home'},picked={};
+let me={email:'',name:'',bio:'',city:'',avatar:'',activities:[],affinity:false,employer:'',job:'',updated:'',...(ls('me')||{})};
+let SEC=[],section='',store={},busy=false,view={name:'home'},picked={},synced=false;
 const cur=()=>SEC.find(s=>s.id===section);
 
 /* ---------- GitHub API (un fichier = une ressource, un sha) ---------- */
@@ -313,7 +316,9 @@ async function mutate(f,fn,msg){
 /* ---------- Utilitaires ---------- */
 const status=(t,err)=>{const s=$('#status');s.textContent=t;s.className='status'+(err?' err':'')};
 const stamp=()=>status('Synchronisé à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}));
-const configured=()=>cfg.owner&&cfg.repo&&cfg.token&&me.email&&me.name;
+const connected=()=>cfg.owner&&cfg.repo&&cfg.token&&me.email;
+const configured=()=>connected()&&me.name;
+const needSetup=()=>{if(!connected())openSettings();else openProfile(true)};
 const users=()=>store[USERS]?.users||{};
 const itemsOf=s=>store[s.file]?.items||[];
 const safeUrl=u=>{try{const x=new URL(u);return/^https?:$/.test(x.protocol)?x.href:null}catch{return null}};
@@ -321,7 +326,7 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 const fmtDate=d=>new Date(d+'T00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'long',year:'numeric'});
 async function run(p){busy=true;status('Synchronisation…');try{await p}catch(e){status(e.message,true)}finally{busy=false}}
 async function refresh(all){
- if(!configured()||busy)return;
+ if(!connected()||busy)return;
  try{await Promise.all([USERS,...(all?SEC.map(s=>s.file):[cur()?.file])].filter(Boolean).map(load));render();stamp()}catch(e){status(e.message,true)}
 }
 
@@ -410,7 +415,7 @@ const allItems=()=>SEC.flatMap(s=>itemsOf(s).map(i=>({s,i})));
 const titleOf=(s,i)=>i[s.fields.find(f=>f.role==='title').key];
 const textOf=x=>(x.s.label+' '+x.s.fields.map(f=>x.i[f.key]).join(' ')).toLowerCase();
 const pl=(n,w)=>n+' '+w+(n>1?'s':'');
-const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||'',activities:me.activities||[],affinity:!!me.affinity,employer:me.employer||'',job:me.job||''});
+const prof=()=>({name:me.name,bio:me.bio||'',city:me.city||'',avatar:me.avatar||'',activities:me.activities||[],affinity:!!me.affinity,employer:me.employer||'',job:me.job||'',updated:me.updated||''});
 const profOf=e=>e===me.email?{...(users()[e]||{}),...prof()}:(users()[e]||{});
 const tagStats=()=>{
  const m=new Map();
@@ -500,7 +505,7 @@ const groupAvg=(s,i)=>{const v=Object.values(ratingsMap(s,i)).filter(n=>n>0);ret
 const myRating=(s,i)=>ratingsMap(s,i)[me.email]||0;
 const noFrag=()=>document.createDocumentFragment();
 function rate(s,i,n){
- if(!configured()){openSettings();return Promise.resolve()}
+ if(!configured()){needSetup();return Promise.resolve()}
  const rf=s.fields.find(f=>f.role==='rating');
  return run(mutate(s.file,d=>{
   const x=d.items.find(y=>y.id===i.id);if(!x)return;
@@ -543,7 +548,7 @@ function reshare(s,i,note){
 }
 let rsCtx=null;
 function openReshare(s,i,after){
- if(!configured()){openSettings();return}
+ if(!configured()){needSetup();return}
  const mine=(i.reshares||[]).find(r=>r.by===me.email);
  rsCtx={s,i,after};
  $('#rsTitle').textContent=mine?'Mon partage':'Repartager';$('#rsItem').textContent=titleOf(s,i);
@@ -595,7 +600,7 @@ function favBtn(s,i,compact){
  return b;
 }
 function like(s,i){
- if(!configured()){openSettings();return Promise.resolve()}
+ if(!configured()){needSetup();return Promise.resolve()}
  return run(mutate(s.file,d=>{const x=d.items.find(y=>y.id===i.id);if(!x)return;x.likes=x.likes||[];const k=x.likes.indexOf(me.email);k<0?x.likes.push(me.email):x.likes.splice(k,1)},me.name+' aime : '+titleOf(s,i)));
 }
 function itemLi(s,i,tag){
@@ -683,7 +688,7 @@ function renderProfile(){
  if(e===me.email){
   const r=el('div','pact'),inp=el('input'),ch=el('button','ghost',me.avatar?'Changer la photo':'Ajouter une photo'),md=el('button','ghost','Modifier mon profil');
   inp.type='file';inp.accept='image/*';inp.hidden=true;ch.onclick=()=>inp.click();md.onclick=openProfile;
-  const save=(m,msg)=>{lsSet('me',me);render();run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},msg))};
+  const save=(m,msg)=>{me.updated=new Date().toISOString();lsSet('me',me);render();run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},msg))};
   inp.onchange=async()=>{const f=inp.files[0];if(!f)return;try{me.avatar=await toAvatar(f);save(me,'Photo de '+me.name)}catch(x){status(x.message,true)}};
   r.append(ch,inp);
   if(me.avatar){const rm=el('button','ghost','Retirer la photo');rm.onclick=()=>{me.avatar='';save(me,'Photo retirée par '+me.name)};r.append(rm)}
@@ -741,7 +746,7 @@ function renderPeople(){
  });
 }
 function render(){
- renderTop();
+ renderTop();renderBanner();
  ['home','people','profile','affinity'].forEach(v=>$('#'+v).hidden=view.name!==v);
  ({home:renderHome,people:renderPeople,profile:renderProfile,affinity:renderAffinity})[view.name]();
 }
@@ -759,17 +764,53 @@ function openSettings(){
 }
 $('#btnSettings').onclick=openSettings;
 $('#cancelS').onclick=()=>$('#dlgSettings').close();
+const loadAll=async()=>{await Promise.all([USERS,...SEC.map(s=>s.file)].map(load));render();stamp()};
+function adopt(u,keepAff){
+ me={...me,name:u.name||me.name,bio:u.bio||'',city:u.city||'',avatar:u.avatar||'',activities:u.activities||[],employer:u.employer||'',job:u.job||'',updated:u.updated||me.updated||'',affinity:keepAff?me.affinity:!!u.affinity};
+}
+const saveProfile=msg=>mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},msg);
+async function joinFlow(affChanged){
+ await loadAll();
+ const u=users()[me.email];
+ if(u){ // e-mail connu : le profil est repris tel quel
+  adopt(u,affChanged);if(!me.updated)me.updated=new Date().toISOString();lsSet('me',me);synced=true;render();
+  if(affChanged||!u.updated)await saveProfile('Profil de '+me.name);
+  return;
+ }
+ synced=true;
+ if(!me.name){openProfile(true);return}
+ me.updated=new Date().toISOString();lsSet('me',me);
+ await saveProfile('Profil de '+me.name);
+ openProfile(true);
+}
 $('#fSettings').addEventListener('submit',()=>{
- me={...me,email:$('#sEmail').value.trim().toLowerCase(),name:$('#sName').value.trim(),affinity:$('#sAff').checked};
+ const wasAff=!!me.affinity,old=me.email,email=$('#sEmail').value.trim().toLowerCase(),aff=$('#sAff').checked;
+ me=email===old?{...me,name:$('#sName').value.trim()||me.name,affinity:aff}
+  :{email,name:$('#sName').value.trim(),bio:'',city:'',avatar:'',activities:[],affinity:aff,employer:'',job:'',updated:''};
  cfg={owner:$('#sOwner').value.trim(),repo:$('#sRepo').value.trim(),dir:$('#sDir').value.trim().replace(/^\/|\/$/g,''),branch:$('#sBranch').value.trim(),token:$('#sToken').value.trim(),tmdb:$('#sTmdb').value.trim()};
  lsSet('me',me);lsSet('cfg',cfg);
- run((async()=>{await mutate(USERS,d=>{d.users[me.email]=prof()},'Profil de '+me.name);await refresh(true)})());
+ run(joinFlow(aff!==wasAff));
 });
+
+/* ---------- Rappel : profil non modifié depuis un mois ---------- */
+const REMIND_DAYS=30;
+function renderBanner(){
+ const b=$('#banner'),upd=[me.updated,users()[me.email]?.updated].filter(Boolean).sort().pop();
+ const due=synced&&configured()&&upd&&Date.now()-Date.parse(upd)>REMIND_DAYS*864e5;
+ b.hidden=!due;if(!due)return;
+ b.innerHTML='';
+ const up=el('button','primary','Mettre à jour mon profil'),ig=el('button','ghost','Ignorer ce message');
+ up.onclick=()=>openProfile();
+ // « Ignorer » = modification discrète du profil (date de mise à jour) : le rappel est repoussé d'un mois
+ ig.onclick=()=>{me.updated=new Date().toISOString();lsSet('me',me);render();run(saveProfile('Profil de '+me.name))};
+ b.append(el('p',null,'Votre profil n’a pas été modifié depuis plus d’un mois. Est-il toujours à jour (métier, activités, photo…) ?'),up,ig);
+}
+
 /* ---------- Affinités (module séparé : sections/affinity.js) ---------- */
 let affMod=null;
 const avatarSrc=e=>{const src=e===me.email?me.avatar:users()[e]?.avatar;return src&&AV.test(src)?src:''};
 function setAffinity(v){
- if(!configured()){openSettings();return}
+ if(!configured()){needSetup();return}
  me.affinity=v;lsSet('me',me);render();
  run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},'Affinités : '+me.name));
 }
@@ -783,7 +824,7 @@ async function renderAffinity(){
 
 let formSec=null,editId=null,tagEds={};
 function openForm(s,item){
- if(!configured()){openSettings();return}
+ if(!configured()){needSetup();return}
  formSec=s;editId=item?item.id:null;picked=item?{...item}:{};tagEds={};
  $('#addTitle').textContent=item?'Modifier : '+titleOf(s,item):'Ajouter dans '+s.label;
  const box=$('#addFields');box.innerHTML='';
@@ -883,14 +924,16 @@ $('#fReshare').addEventListener('submit',()=>{const c=rsCtx;reshare(c.s,c.i,$('#
 
 /* ---------- Profil (infos + activités) ---------- */
 let pe=null;
-function openProfile(){
+function openProfile(w){
+ const welcome=w===true;
+ $('#profTitle').textContent=welcome?'Bienvenue ! Complétez votre profil':'Mon profil';$('#profIntro').hidden=!welcome;
  $('#pName').value=me.name;$('#pCity').value=me.city||'';$('#pEmployer').value=me.employer||'';$('#pJob').value=me.job||'';$('#pBio').value=me.bio||'';$('#pMail').textContent=me.email;
  pe=tagEditor(tagStats(),20);pe.set(me.activities||[]);$('#pTagBox').replaceChildren(pe.el);
  $('#dlgProfile').showModal();
 }
 $('#cancelP').onclick=()=>$('#dlgProfile').close();
 $('#fProfile').addEventListener('submit',()=>{
- me={...me,name:$('#pName').value.trim(),city:$('#pCity').value.trim(),employer:$('#pEmployer').value.trim(),job:$('#pJob').value.trim(),bio:$('#pBio').value.trim(),activities:pe.get()};
+ me={...me,updated:new Date().toISOString(),name:$('#pName').value.trim(),city:$('#pCity').value.trim(),employer:$('#pEmployer').value.trim(),job:$('#pJob').value.trim(),bio:$('#pBio').value.trim(),activities:pe.get()};
  lsSet('me',me);render();
  run(mutate(USERS,d=>{d.users[me.email]={...d.users[me.email],...prof()}},'Profil de '+me.name));
 });
@@ -903,12 +946,14 @@ await handleInvite();
 section=SEC[0]?.id||'';parseHash();
 SEC.forEach(s=>{const o=el('option',null,s.label);o.value=s.id;$('#pSec').append(o)});render();
 if(bad.length)status('Module introuvable ou invalide : '+bad.join(', '),true);
-else if(!configured()){status('Renseignez vos réglages pour commencer.');openSettings()}
-if(configured()){
- await refresh(true);
+else if(!connected()){status('Renseignez vos réglages pour commencer.');openSettings()}
+if(connected()){
+ try{await loadAll()}catch(e){status(e.message,true)}
  const u=users()[me.email];
- if(u){me={...me,name:u.name||me.name,bio:u.bio||'',city:u.city||'',avatar:u.avatar||'',activities:u.activities||[],affinity:!!u.affinity,employer:u.employer||'',job:u.job||''};lsSet('me',me);render()}
- else run(mutate(USERS,d=>{d.users[me.email]=prof()},'Profil de '+me.name));
+ if(u){
+  adopt(u,false);if(!me.updated)me.updated=new Date().toISOString();lsSet('me',me);synced=true;render();
+  if(!u.updated)run(saveProfile('Profil de '+me.name)); // première date de mise à jour : le premier rappel arrive dans un mois
+ }else{synced=true;if(!bad.length)openProfile(true)}
 }
 setInterval(()=>{if(!document.hidden)refresh(view.name!=='home')},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
